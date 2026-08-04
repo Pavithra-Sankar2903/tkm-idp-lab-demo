@@ -1,2 +1,6 @@
 # tkm-idp-lab-demo
-TKM IDP Phase 1 local lab demo - catalog entity for Backstage GitHub integration
+
+Demo repository for the local TKM Backstage IDP (Phase 1).
+
+- Registered in Backstage via `catalog-info.yaml`
+- Created to verify personal GitHub integration (`GITHUB_TOKEN`)
