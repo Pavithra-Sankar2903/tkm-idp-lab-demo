@@ -1,0 +1,149 @@
+name: Trigger Central Pipeline
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/**'
+    tags:
+      - '**'
+
+permissions:
+  contents: read
+
+jobs:
+  trigger-central-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Determine target environment
+        id: set-env
+        shell: pwsh
+        run: |
+          $RefType = "${{ github.ref_type }}"
+          $RefName = "${{ github.ref_name }}"
+
+          Write-Host "Ref Type: $RefType"
+          Write-Host "Ref Name: $RefName"
+
+          if ($RefType -eq "tag") {
+            $TagLower = $RefName.ToLower()
+
+            if ($TagLower -match "stg") {
+              $Environment = "stg"
+              Write-Host "STG pattern detected in tag: $RefName"
+            }
+            elseif ($TagLower -match "prod") {
+              $Environment = "prod"
+              Write-Host "PROD pattern detected in tag: $RefName"
+            }
+            else {
+              Write-Host "Tag '$RefName' doesn't contain STG or PROD pattern, skipping"
+              echo "should_deploy=false" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+          }
+          elseif ($RefName -eq "main") {
+            $Environment = "dev"
+            Write-Host "Main branch detected, targeting DEV environment"
+          }
+          else {
+            Write-Host "Unknown ref '$RefName', skipping"
+            echo "should_deploy=false" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+
+          Write-Host "Target Environment: $Environment"
+          echo "environment=$Environment" >> $env:GITHUB_OUTPUT
+          echo "should_deploy=true" >> $env:GITHUB_OUTPUT
+
+      - name: Display commit information
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: pwsh
+        run: |
+          Write-Host "Triggering Central Pipeline"
+          Write-Host "Repository: ${{ github.repository }}"
+          Write-Host "Ref Type: ${{ github.ref_type }}"
+          Write-Host "Ref Name: ${{ github.ref_name }}"
+          Write-Host "Target Environment: ${{ steps.set-env.outputs.environment }}"
+          Write-Host "Commit SHA: ${{ github.sha }}"
+          Write-Host "Commit Message: ${{ github.event.head_commit.message }}"
+          Write-Host "Author: ${{ github.actor }}"
+
+      - name: Trigger central repository workflow
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: pwsh
+        run: |
+          Write-Host "Sending trigger to central repository"
+
+          $Payload = @{
+            event_type = "trigger-build"
+            client_payload = @{
+              repository = "${{ github.repository }}"
+              ref = "${{ github.ref_name }}"
+              ref_type = "${{ github.ref_type }}"
+              sha = "${{ github.sha }}"
+              actor = "${{ github.actor }}"
+              event = "${{ github.event_name }}"
+              commit_message = "${{ github.event.head_commit.message }}"
+              target_environment = "${{ steps.set-env.outputs.environment }}"
+            }
+          } | ConvertTo-Json -Depth 3
+
+          Write-Host "Payload:"
+          Write-Host $Payload
+
+          $Headers = @{
+            "Accept" = "application/vnd.github+json"
+            "Authorization" = "Bearer ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+
+          $Uri = "https://api.github.com/repos/tkm-main-org/gear-shift-build/dispatches"
+
+          Write-Host "Triggering URL: $Uri"
+
+          try {
+            Invoke-RestMethod -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json"
+            Write-Host "Successfully triggered central pipeline"
+            Write-Host "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
+          }
+          catch {
+            Write-Host "Failed to trigger central pipeline"
+            Write-Host "Error: $($_.Exception.Message)"
+
+            $StatusCode = $null
+            $ResponseBody = $null
+
+            if ($_.Exception.Response) {
+              try {
+                # PowerShell 7 returns HttpResponseMessage for web cmdlet errors.
+                $StatusCode = [int]$_.Exception.Response.StatusCode
+              }
+              catch {
+                $StatusCode = $null
+              }
+            }
+
+            if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
+              $ResponseBody = $_.ErrorDetails.Message
+            }
+
+            if ($StatusCode) {
+              Write-Host "Status Code: $StatusCode"
+            }
+
+            if ($ResponseBody) {
+              Write-Host "Response: $ResponseBody"
+            }
+
+            exit 1
+          }
