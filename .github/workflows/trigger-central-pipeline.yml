@@ -125,7 +125,6 @@ jobs:
 
             if ($_.Exception.Response) {
               try {
-                # PowerShell 7 returns HttpResponseMessage for web cmdlet errors.
                 $StatusCode = [int]$_.Exception.Response.StatusCode
               }
               catch {
