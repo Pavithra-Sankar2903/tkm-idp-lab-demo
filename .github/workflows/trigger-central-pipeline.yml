@@ -111,37 +111,18 @@ jobs:
 
           Write-Host "Triggering URL: $Uri"
 
-          try {
-            Invoke-RestMethod -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json"
+          $Response = Invoke-RestMethod -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json" -SkipHttpErrorCheck
+
+          if ($Response.StatusCode -eq 204 -or $Response.StatusCode -eq 200) {
             Write-Host "Successfully triggered central pipeline"
             Write-Host "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
           }
-          catch {
+          else {
             Write-Host "Failed to trigger central pipeline"
-            Write-Host "Error: $($_.Exception.Message)"
+            Write-Host "Status Code: $($Response.StatusCode)"
 
-            $StatusCode = $null
-            $ResponseBody = $null
-
-            if ($_.Exception.Response) {
-              try {
-                $StatusCode = [int]$_.Exception.Response.StatusCode
-              }
-              catch {
-                $StatusCode = $null
-              }
-            }
-
-            if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
-              $ResponseBody = $_.ErrorDetails.Message
-            }
-
-            if ($StatusCode) {
-              Write-Host "Status Code: $StatusCode"
-            }
-
-            if ($ResponseBody) {
-              Write-Host "Response: $ResponseBody"
+            if ($Response.Content) {
+              Write-Host "Response: $($Response.Content)"
             }
 
             exit 1
