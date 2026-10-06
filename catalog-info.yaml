@@ -1,0 +1,17 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: tkm-idp-lab-demo
+  description: Demo component published from Pavithra personal GitHub for local Phase 1 IDP
+  annotations:
+    github.com/project-slug: Pavithra-Sankar2903/tkm-idp-lab-demo
+    backstage.io/kubernetes-id: tkm-idp-lab-demo
+  tags:
+    - phase1
+    - github
+    - lab
+spec:
+  type: service
+  lifecycle: experimental
+  owner: guests
+  system: local-demo
