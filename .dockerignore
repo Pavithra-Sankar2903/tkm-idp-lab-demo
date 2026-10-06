@@ -1,0 +1,11 @@
+.git
+.gitignore
+.dockerignore
+README.md
+catalog-info.yaml
+tests
+*.md
+*.xlsx
+*.pyc
+.pydeps
+**/*.py
