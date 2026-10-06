@@ -1,0 +1,66 @@
+/**
+ * Design tokens for the NH44 Internal Developer Portal.
+ * (--bg, --accent, --ok, …) map onto the approved semantic palette.
+ * Single fixed theme — no dark/light switch.
+ */
+:root {
+  /* Brand (use sparingly — not every control) */
+  --brand-red: #EB0A1E;
+  --brand-black: #000000;
+  --brand-white: #FFFFFF;
+
+  /* Spacing (4 px base) and radii */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Typography — licensed Toyota Type/Univers when available; approved fallbacks otherwise */
+  --font: "Noto Sans", "Segoe UI", Arial, sans-serif;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+  --sidebar: 248px;
+  --header: 64px;
+  --radius: var(--radius-md);
+  --space: var(--space-5);
+  --content-max: 1440px;
+
+  color-scheme: light;
+  --bg: #F7F7F8;
+  --bg-elev: #FFFFFF;
+  --bg-sunken: #F0F1F2;
+  --ink: #1A1A1A;
+  --ink-muted: #5B5B60;
+  --line: #D5D5D9;
+  --line-strong: #8A8A90;
+  --action-primary: #1A1A1A;
+  --action-primary-hover: #333333;
+  --accent: #1A1A1A;
+  --accent-ink: #FFFFFF;
+  --signal: #EB0A1E;
+  --pulse: rgba(26, 26, 26, 0.16);
+  --ok: #127A3F;
+  --warn: #9A6700;
+  --bad: #B00020;
+  --info: #005EA8;
+  --focus-ring: #005EA8;
+  --shadow: 0 8px 24px rgba(26, 26, 26, 0.08);
+  --side-bg: #FFFFFF;
+  --side-ink: #1A1A1A;
+  --side-muted: #5B5B60;
+  --side-line: #E4E4E7;
+  --side-active: rgba(26, 26, 26, 0.06);
+}
