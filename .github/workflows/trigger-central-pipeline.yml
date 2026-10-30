@@ -78,9 +78,22 @@ jobs:
           Write-Host "Commit Message: ${{ github.event.head_commit.message }}"
           Write-Host "Author: ${{ github.actor }}"
 
+      - name: Generate token for central repository
+        if: steps.set-env.outputs.should_deploy == 'true'
+        id: central-token
+        uses: actions/create-github-app-token@v2.1.4
+        with:
+          app-id: ${{ secrets.CENTRAL_REPO_APP_ID }}
+          private-key: ${{ secrets.CENTRAL_REPO_APP_PRIVATE_KEY }}
+          owner: tkm-main-org
+          repositories: gear-shift-build
+          permission-contents: write
+
       - name: Trigger central repository workflow
         if: steps.set-env.outputs.should_deploy == 'true'
         shell: pwsh
+        env:
+          CENTRAL_REPO_TOKEN: ${{ steps.central-token.outputs.token }}
         run: |
           Write-Host "Sending trigger to central repository"
 
@@ -103,7 +116,7 @@ jobs:
 
           $Headers = @{
             "Accept" = "application/vnd.github+json"
-            "Authorization" = "Bearer ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}"
+            "Authorization" = "Bearer $env:CENTRAL_REPO_TOKEN"
             "X-GitHub-Api-Version" = "2022-11-28"
           }
 
