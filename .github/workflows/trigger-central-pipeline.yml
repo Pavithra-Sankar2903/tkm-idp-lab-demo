@@ -75,59 +75,59 @@ jobs:
           Write-Host "Ref Name: ${{ github.ref_name }}"
           Write-Host "Target Environment: ${{ steps.set-env.outputs.environment }}"
           Write-Host "Commit SHA: ${{ github.sha }}"
-          Write-Host "Commit Message: ${{ github.event.head_commit.message }}"
+          Write-Host "Commit Message: ${{ github.event.head_commit.message || 'manual trigger' }}"
           Write-Host "Author: ${{ github.actor }}"
+
+      - name: Validate central dispatch token
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Missing secret: CENTRAL_REPO_DISPATCH_TOKEN"
+            exit 1
+          fi
 
       - name: Trigger central repository workflow
         if: steps.set-env.outputs.should_deploy == 'true'
-        shell: pwsh
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
         run: |
-          Write-Host "Sending trigger to central repository"
+          set -e
 
-          $Payload = @{
-            event_type = "trigger-build"
-            client_payload = @{
-              repository = "${{ github.repository }}"
-              ref = "${{ github.ref_name }}"
-              ref_type = "${{ github.ref_type }}"
-              sha = "${{ github.sha }}"
-              actor = "${{ github.actor }}"
-              event = "${{ github.event_name }}"
-              commit_message = "${{ github.event.head_commit.message }}"
-              target_environment = "${{ steps.set-env.outputs.environment }}"
-            }
-          } | ConvertTo-Json -Depth 3
+          PAYLOAD=$(jq -nc \
+            --arg repository "${GITHUB_REPOSITORY}" \
+            --arg ref "${GITHUB_REF_NAME}" \
+            --arg ref_type "${GITHUB_REF_TYPE}" \
+            --arg sha "${GITHUB_SHA}" \
+            --arg actor "${GITHUB_ACTOR}" \
+            --arg event "${GITHUB_EVENT_NAME}" \
+            --arg commit_message "${{ github.event.head_commit.message || 'manual trigger' }}" \
+            --arg target_environment "${{ steps.set-env.outputs.environment }}" \
+            '{
+              event_type: "trigger-build",
+              client_payload: {
+                repository: $repository,
+                ref: $ref,
+                ref_type: $ref_type,
+                sha: $sha,
+                actor: $actor,
+                event: $event,
+                commit_message: $commit_message,
+                target_environment: $target_environment
+              }
+            }')
 
-          Write-Host "Payload:"
-          Write-Host $Payload
+          echo "Payload: $PAYLOAD"
 
-          $Headers = @{
-            "Accept" = "application/vnd.github+json"
-            "Authorization" = "Bearer ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}"
-            "X-GitHub-Api-Version" = "2022-11-28"
-          }
+          curl -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/tkm-main-org/gear-shift-build/dispatches \
+            -d "$PAYLOAD"
 
-          $Uri = "https://api.github.com/repos/tkm-main-org/gear-shift-build/dispatches"
-
-          Write-Host "Triggering URL: $Uri"
-
-          try {
-            $Response = Invoke-WebRequest -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json" -SkipHttpErrorCheck
-
-            Write-Host "Status Code: $($Response.StatusCode)"
-            
-            if ($Response.StatusCode -eq 204 -or $Response.StatusCode -eq 201) {
-              Write-Host "✓ Successfully triggered central pipeline"
-              Write-Host "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
-            }
-            else {
-              Write-Host "✗ Failed to trigger central pipeline"
-              Write-Host "Status Code: $($Response.StatusCode)"
-              Write-Host "Response: $($Response.Content)"
-              exit 1
-            }
-          }
-          catch {
-            Write-Host "✗ Error triggering pipeline: $_"
-            exit 1
-          }
+          echo "✓ Successfully triggered central pipeline"
+          echo "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
