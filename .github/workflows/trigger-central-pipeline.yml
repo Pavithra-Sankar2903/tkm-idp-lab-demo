@@ -152,6 +152,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual trigger' }}
         run: |
           set -e
 
@@ -162,7 +163,7 @@ jobs:
             --arg sha "${GITHUB_SHA}" \
             --arg actor "${GITHUB_ACTOR}" \
             --arg event "${GITHUB_EVENT_NAME}" \
-            --arg commit_message "${{ github.event.head_commit.message || 'manual trigger' }}" \
+            --arg commit_message "$COMMIT_MESSAGE" \
             --arg target_environment "${{ steps.set-env.outputs.environment }}" \
             '{
               event_type: "trigger-build",
