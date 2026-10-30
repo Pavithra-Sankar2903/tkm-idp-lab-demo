@@ -78,14 +78,70 @@ jobs:
           Write-Host "Commit Message: ${{ github.event.head_commit.message || 'manual trigger' }}"
           Write-Host "Author: ${{ github.actor }}"
 
-      - name: Validate central dispatch token
+      - name: Generate token for central repository
         if: steps.set-env.outputs.should_deploy == 'true'
-        shell: bash
+        id: central-token
+        uses: actions/create-github-app-token@v2.1.4
+        with:
+          app-id: ${{ secrets.CENTRAL_REPO_APP_ID }}
+          private-key: ${{ secrets.CENTRAL_REPO_APP_PRIVATE_KEY }}
+          owner: tkm-main-org
+          repositories: gear-shift-build
+          permission-contents: write
+
+      - name: Trigger central repository workflow
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+          CENTRAL_REPO_TOKEN: ${{ steps.central-token.outputs.token }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "Missing secret: CENTRAL_REPO_DISPATCH_TOKEN"
+          Write-Host "Sending trigger to central repository"
+
+          $Payload = @{
+            event_type = "trigger-build"
+            client_payload = @{
+              repository = "${{ github.repository }}"
+              ref = "${{ github.ref_name }}"
+              ref_type = "${{ github.ref_type }}"
+              sha = "${{ github.sha }}"
+              actor = "${{ github.actor }}"
+              event = "${{ github.event_name }}"
+              commit_message = "${{ github.event.head_commit.message }}"
+              target_environment = "${{ steps.set-env.outputs.environment }}"
+            }
+          } | ConvertTo-Json -Depth 3
+
+          Write-Host "Payload:"
+          Write-Host $Payload
+
+          $Headers = @{
+            "Accept" = "application/vnd.github+json"
+            "Authorization" = "Bearer $env:CENTRAL_REPO_TOKEN"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+
+          $Uri = "https://api.github.com/repos/tkm-main-org/gear-shift-build/dispatches"
+
+          Write-Host "Triggering URL: $Uri"
+
+          try {
+            $Response = Invoke-WebRequest -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json" -SkipHttpErrorCheck
+
+            Write-Host "Status Code: $($Response.StatusCode)"
+            
+            if ($Response.StatusCode -eq 204 -or $Response.StatusCode -eq 201) {
+              Write-Host "✓ Successfully triggered central pipeline"
+              Write-Host "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
+            }
+            else {
+              Write-Host "✗ Failed to trigger central pipeline"
+              Write-Host "Status Code: $($Response.StatusCode)"
+              Write-Host "Response: $($Response.Content)"
+              exit 1
+            }
+          }
+          catch {
+            Write-Host "✗ Error triggering pipeline: $_"
             exit 1
           fi
 
