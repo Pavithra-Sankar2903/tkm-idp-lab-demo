@@ -68,6 +68,8 @@ jobs:
       - name: Display commit information
         if: steps.set-env.outputs.should_deploy == 'true'
         shell: pwsh
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual trigger' }}
         run: |
           Write-Host "Triggering Central Pipeline"
           Write-Host "Repository: ${{ github.repository }}"
@@ -75,7 +77,7 @@ jobs:
           Write-Host "Ref Name: ${{ github.ref_name }}"
           Write-Host "Target Environment: ${{ steps.set-env.outputs.environment }}"
           Write-Host "Commit SHA: ${{ github.sha }}"
-          Write-Host "Commit Message: ${{ github.event.head_commit.message }}"
+          Write-Host "Commit Message: $env:COMMIT_MESSAGE"
           Write-Host "Author: ${{ github.actor }}"
 
       - name: Generate token for central repository
@@ -143,4 +145,48 @@ jobs:
           catch {
             Write-Host "✗ Error triggering pipeline: $_"
             exit 1
-          }
+          fi
+
+      - name: Trigger central repository workflow
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual trigger' }}
+        run: |
+          set -e
+
+          PAYLOAD=$(jq -nc \
+            --arg repository "${GITHUB_REPOSITORY}" \
+            --arg ref "${GITHUB_REF_NAME}" \
+            --arg ref_type "${GITHUB_REF_TYPE}" \
+            --arg sha "${GITHUB_SHA}" \
+            --arg actor "${GITHUB_ACTOR}" \
+            --arg event "${GITHUB_EVENT_NAME}" \
+            --arg commit_message "$COMMIT_MESSAGE" \
+            --arg target_environment "${{ steps.set-env.outputs.environment }}" \
+            '{
+              event_type: "trigger-build",
+              client_payload: {
+                repository: $repository,
+                ref: $ref,
+                ref_type: $ref_type,
+                sha: $sha,
+                actor: $actor,
+                event: $event,
+                commit_message: $commit_message,
+                target_environment: $target_environment
+              }
+            }')
+
+          echo "Payload: $PAYLOAD"
+
+          curl -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/tkm-main-org/gear-shift-build/dispatches \
+            -d "$PAYLOAD"
+
+          echo "✓ Successfully triggered central pipeline"
+          echo "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
