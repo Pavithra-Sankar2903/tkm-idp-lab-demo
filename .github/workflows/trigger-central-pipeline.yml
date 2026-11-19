@@ -2,6 +2,16 @@ name: Trigger Central Pipeline
 
 on:
   workflow_dispatch:
+    inputs:
+      target_environment:
+        description: 'Target environment to deploy to'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - stg
+          - prod
   push:
     branches:
       - main
@@ -21,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
@@ -31,9 +41,17 @@ jobs:
         run: |
           $RefType = "${{ github.ref_type }}"
           $RefName = "${{ github.ref_name }}"
+          $ManualEnv = "${{ github.event.inputs.target_environment }}"
 
           Write-Host "Ref Type: $RefType"
           Write-Host "Ref Name: $RefName"
+
+          if (-not [string]::IsNullOrEmpty($ManualEnv)) {
+            Write-Host "Manual dispatch detected, using input environment: $ManualEnv"
+            echo "environment=$ManualEnv" >> $env:GITHUB_OUTPUT
+            echo "should_deploy=true" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
 
           if ($RefType -eq "tag") {
             $TagLower = $RefName.ToLower()
@@ -69,6 +87,8 @@ jobs:
       - name: Display commit information
         if: steps.set-env.outputs.should_deploy == 'true'
         shell: pwsh
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual trigger' }}
         run: |
           Write-Host "Triggering Central Pipeline"
           Write-Host "Repository: ${{ github.repository }}"
@@ -76,12 +96,62 @@ jobs:
           Write-Host "Ref Name: ${{ github.ref_name }}"
           Write-Host "Target Environment: ${{ steps.set-env.outputs.environment }}"
           Write-Host "Commit SHA: ${{ github.sha }}"
-          Write-Host "Commit Message: ${{ github.event.head_commit.message }}"
+          Write-Host "Commit Message: $env:COMMIT_MESSAGE"
           Write-Host "Author: ${{ github.actor }}"
+
+      - name: Validate central dispatch token
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            Write-Error "Missing secret: CENTRAL_REPO_DISPATCH_TOKEN"
+            exit 1
+          }
+
+          Write-Host "Dispatch token present"
+
+      - name: Validate target repo access
+        if: steps.set-env.outputs.should_deploy == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+        run: |
+          $Uri = "https://api.github.com/repos/tkm-main-org/gear-shift-build"
+          $Headers = @{
+            "Accept" = "application/vnd.github+json"
+            "Authorization" = "Bearer $env:GH_TOKEN"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+
+          try {
+            $Response = Invoke-RestMethod -Uri $Uri -Method Get -Headers $Headers
+            Write-Host "Target repo access verified: $($Response.full_name)"
+          }
+          catch {
+            Write-Error "CENTRAL_REPO_DISPATCH_TOKEN does not have permission to access tkm-main-org/gear-shift-build. Create a PAT with access to that repository and Actions: Read and write permissions."
+
+            if ($_.Exception.Response) {
+              try {
+                $Reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+                $Body = $Reader.ReadToEnd()
+                Write-Error "GitHub API response: $Body"
+              }
+              catch {
+                Write-Error "GitHub API response could not be read."
+              }
+            }
+
+            exit 1
+          }
 
       - name: Trigger central repository workflow
         if: steps.set-env.outputs.should_deploy == 'true'
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message || 'manual trigger' }}
         run: |
           Write-Host "Sending trigger to central repository"
 
@@ -94,7 +164,7 @@ jobs:
               sha = "${{ github.sha }}"
               actor = "${{ github.actor }}"
               event = "${{ github.event_name }}"
-              commit_message = "${{ github.event.head_commit.message }}"
+              commit_message = "$env:COMMIT_MESSAGE"
               target_environment = "${{ steps.set-env.outputs.environment }}"
             }
           } | ConvertTo-Json -Depth 3
@@ -104,7 +174,7 @@ jobs:
 
           $Headers = @{
             "Accept" = "application/vnd.github+json"
-            "Authorization" = "Bearer ${{ secrets.CENTRAL_REPO_DISPATCH_TOKEN }}"
+            "Authorization" = "Bearer $env:GH_TOKEN"
             "X-GitHub-Api-Version" = "2022-11-28"
           }
 
@@ -113,23 +183,26 @@ jobs:
           Write-Host "Triggering URL: $Uri"
 
           try {
-            $Response = Invoke-WebRequest -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json" -SkipHttpErrorCheck
-
-            Write-Host "Status Code: $($Response.StatusCode)"
-            
-            if ($Response.StatusCode -eq 204 -or $Response.StatusCode -eq 201) {
-              Write-Host "✓ Successfully triggered central pipeline"
-              Write-Host "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
-            }
-            else {
-              Write-Host "✗ Failed to trigger central pipeline"
-              Write-Host "Status Code: $($Response.StatusCode)"
-              Write-Host "Response: $($Response.Content)"
-              exit 1
-            }
+            Invoke-RestMethod -Uri $Uri -Method Post -Headers $Headers -Body $Payload -ContentType "application/json"
+            Write-Host "✓ Successfully triggered central pipeline"
+            Write-Host "Check: https://github.com/tkm-main-org/gear-shift-build/actions"
           }
           catch {
-            Write-Host "✗ Error triggering pipeline: $_"
+            Write-Host "✗ Failed to trigger central pipeline"
+            Write-Host "Error: $($_.Exception.Message)"
+
+            if ($_.Exception.Response) {
+              try {
+                $Reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+                $ResponseBody = $Reader.ReadToEnd()
+                Write-Host "Response: $ResponseBody"
+              }
+              catch {
+                Write-Host "Response body could not be read from the HTTP response."
+              }
+            }
+
+            Write-Host "Check that CENTRAL_REPO_DISPATCH_TOKEN is a valid PAT with access to tkm-main-org/gear-shift-build and Actions permission enabled."
             exit 1
           }
 
