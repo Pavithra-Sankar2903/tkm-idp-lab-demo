@@ -2,6 +2,16 @@
 # 19-11-26 
 FROM nginx:1.27-alpine
 
+WORKDIR /app
+COPY . .
+
+RUN yarn install
+RUN yarn tsc
+RUN yarn build:backend
+
+# stage 2: run the backstage backend on Node 24
+FROM node:24-trixie-slim
+
 # Default nginx page is replaced with the portal
 RUN rm -rf /usr/share/nginx/html/*
 
