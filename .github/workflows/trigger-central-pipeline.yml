@@ -16,12 +16,8 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'packages/backend/**'
-      - 'packages/frontend/**'
-      - '.github/workflows/**'
-    tags:
-      - '**'
+    # Intentionally broad: GitHub should trigger the central build whenever main is updated.
+    # Restrictive path filters caused silent skips for valid app changes.
 
 permissions:
   actions: read
