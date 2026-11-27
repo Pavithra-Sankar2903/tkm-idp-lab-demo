@@ -8,6 +8,7 @@ COPY plugins plugins
 
 RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +
 RUN find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} + 2>/dev/null || true
+RUN if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
 
 FROM node:24-trixie-slim AS build
 RUN apt-get update && \
