@@ -41,3 +41,4 @@ COPY --chown=node:node examples ./examples
 ENV NODE_ENV=production
 EXPOSE 7007
 CMD ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]
+
