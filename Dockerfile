@@ -5,7 +5,7 @@ COPY .yarn ./.yarn
 COPY .yarnrc.yml ./
 COPY packages packages
 COPY plugins plugins
-Keep only package.json files under packages/ (and plugins if present)
+
 RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +
 RUN find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} + 2>/dev/null || true
 
