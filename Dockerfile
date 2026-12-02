@@ -1,28 +1,45 @@
-# NH44 Backstage frontend image
-FROM node:24-trixie-slim AS build
-
+FROM node:24-trixie-slim AS packages
 WORKDIR /app
-
-COPY package.json yarn.lock .yarnrc.yml backstage.json ./
+COPY backstage.json package.json yarn.lock ./
 COPY .yarn ./.yarn
-COPY packages ./packages
-COPY plugins ./plugins
-COPY tsconfig.json playwright.config.ts ./
+COPY .yarnrc.yml ./
+COPY packages packages
+COPY plugins plugins
 
-RUN corepack enable \
-    && yarn install --immutable \
-    && yarn workspace app build
+RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +
+RUN find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} + 2>/dev/null || true
+RUN if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
 
-FROM nginx:1.27-alpine
+FROM node:24-trixie-slim AS build
+RUN apt-get update && \
+apt-get install -y --no-install-recommends libsqlite3-dev python3 build-essential && \
+rm -rf /var/lib/apt/lists/*
+USER node
+WORKDIR /app
+COPY --from=packages --chown=node:node /app .
+RUN yarn install 
+COPY --chown=node:node . .
+RUN yarn tsc
+RUN yarn --cwd packages/backend build
+RUN mkdir -p packages/backend/dist/skeleton packages/backend/dist/bundle \
+&& tar xzf packages/backend/dist/skeleton.tar.gz -C packages/backend/dist/skeleton \
+&& tar xzf packages/backend/dist/bundle.tar.gz -C packages/backend/dist/bundle
 
-RUN rm -rf /usr/share/nginx/html/*
+FROM node:24-trixie-slim
+RUN apt-get update && \
+apt-get install -y --no-install-recommends libsqlite3-dev python3 build-essential && \
+rm -rf /var/lib/apt/lists/*
+USER node
+WORKDIR /app
+COPY --from=build --chown=node:node /app/.yarn ./.yarn
+COPY --from=build --chown=node:node /app/.yarnrc.yml ./
+COPY --from=build --chown=node:node /app/backstage.json ./
+COPY --from=build --chown=node:node /app/yarn.lock /app/package.json /app/packages/backend/dist/skeleton/ ./
+RUN yarn workspaces focus --all --production && rm -rf "$(yarn cache clean)"
+COPY --from=build --chown=node:node /app/packages/backend/dist/bundle/ ./
+COPY --chown=node:node app-config.yaml ./
+COPY --chown=node:node examples ./examples
+ENV NODE_ENV=production
+EXPOSE 7007
+CMD ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/packages/app/dist /usr/share/nginx/html
-
-EXPOSE 8080
-
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/ >/dev/null || exit 1
-
-CMD ["nginx", "-g", "daemon off;"]
