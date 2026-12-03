@@ -8,8 +8,7 @@ metadata:
     backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
     jira/project-key: NH44IDP
     jfrog-artifactory/image-name: nh44-idp
-    # Change to the real Argo CD application name if different
-    argocd/app-name: nh44-idp
+    argocd/app-name: tkm-idp-nh44-dev
 spec:
   type: website
   owner: nd_pavithra@toyota-kirloskar.co.in
