@@ -1,8 +1,7 @@
 app:
   title: NH44 Internal Developer Portal
-  # Use HTTP for lab IP — self-signed HTTPS breaks Entra OAuth iframe/redirect.
-  # Switch to https://<real-hostname> only with a trusted cert (not self-signed).
-  baseUrl: http://3.7.151.198
+  # Public portal URL (after Entra login, user returns here)
+  baseUrl: https://3.7.151.198
   listen:
     host: 0.0.0.0
     port: 3000
@@ -47,7 +46,8 @@ organization:
   name: Toyota Kirloskar Motor
 
 backend:
-  baseUrl: http://3.7.151.198
+  # Must match Azure Entra redirect base (HTTPS via nginx :443 → :7007 /api)
+  baseUrl: https://3.7.151.198
   listen:
     host: 0.0.0.0
     port: 7007
@@ -61,7 +61,7 @@ backend:
       - https://*.atlassian.com
       - https://secure.gravatar.com
   cors:
-    origin: http://3.7.151.198
+    origin: https://3.7.151.198
     methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
     credentials: true
   database:
@@ -138,11 +138,10 @@ auth:
   providers:
     # Keep Guest for local/demo fallback
     guest: {}
-    # Microsoft Entra ID — register redirect URIs in Azure App Registration (exact match):
-    #   http://localhost:7007/api/auth/microsoft/handler/frame
-    #   http://3.7.151.198/api/auth/microsoft/handler/frame
-    #   http://3.7.151.198:7007/api/auth/microsoft/handler/frame
-    # Do NOT use https:// with a self-signed cert — Entra popup/iframe will fail.
+    # Microsoft Entra ID — Azure App Registration → Web → Redirect URI (exact):
+    #   https://3.7.151.198/api/auth/microsoft/handler/frame
+    #   http://localhost:7007/api/auth/microsoft/handler/frame   (local only)
+    # Flow: portal → Entra login → callback above → Backstage closes popup → returns to app.baseUrl
     microsoft:
       development:
         clientId: ${AZURE_CLIENT_ID}
