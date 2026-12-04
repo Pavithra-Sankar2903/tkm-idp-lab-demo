@@ -21,8 +21,8 @@ backend.add(import('@backstage/plugin-techdocs-backend'));
 // auth plugin
 backend.add(import('@backstage/plugin-auth-backend'));
 backend.add(import('@backstage/plugin-auth-backend-module-guest-provider'));
-// Microsoft Entra ID (Azure AD)
-backend.add(import('@backstage/plugin-auth-backend-module-microsoft-provider'));
+// Microsoft Entra — disabled for now (Guest-only testing)
+// backend.add(import('@backstage/plugin-auth-backend-module-microsoft-provider'));
 
 // catalog plugin
 backend.add(import('@backstage/plugin-catalog-backend'));
