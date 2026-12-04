@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Load secrets into the current shell for Backstage.
+# Load secrets into the current shell and write project-root .env for Backstage.
 # Usage:
 #   source ./scripts/load-env.sh
 #   source ./scripts/load-env.sh ./scripts/secrets.local.json
 #   source ./scripts/load-env.sh --aws nh44/backstage
+#   source ./scripts/load-env.sh --aws arn:aws:secretsmanager:...
 #
-# NEVER commit secrets.local.json
+# NEVER commit .env or secrets.local.json
 
 set -euo pipefail
 
@@ -38,10 +39,12 @@ export_from_json() {
   export JFROG_URL="$(json_get JFROG_URL "$file")"
   export JFROG_TOKEN="$(json_get JFROG_TOKEN "$file")"
   export GRAFANA_TOKEN="$(json_get GRAFANA_TOKEN "$file")"
+  export ARGOCD_URL="$(json_get ARGOCD_URL "$file")"
   export ARGOCD_TOKEN="$(json_get ARGOCD_TOKEN "$file")"
   export AZURE_CLIENT_ID="$(json_get AZURE_CLIENT_ID "$file")"
   export AZURE_CLIENT_SECRET="$(json_get AZURE_CLIENT_SECRET "$file")"
   export AZURE_TENANT_ID="$(json_get AZURE_TENANT_ID "$file")"
+  export AUTH_SESSION_SECRET="$(json_get AUTH_SESSION_SECRET "$file")"
 
   # Jira Cloud needs Base64(email:api_token) in JIRA_TOKEN for Basic auth.
   local jira_basic jira_email jira_api
@@ -60,6 +63,8 @@ export_from_json() {
   fi
 
   if [[ -n "$jira_email" && -n "$jira_api" ]]; then
+    export JIRA_EMAIL="$jira_email"
+    export JIRA_API_TOKEN="$jira_api"
     export JIRA_TOKEN="$(printf '%s:%s' "$jira_email" "$jira_api" | base64 -w 0 2>/dev/null || printf '%s:%s' "$jira_email" "$jira_api" | base64)"
   elif [[ -n "$jira_basic" ]]; then
     export JIRA_TOKEN="$jira_basic"
@@ -68,6 +73,11 @@ export_from_json() {
   # Strip trailing slash from JFrog URL (avoids //artifactory 404)
   if [[ -n "${JFROG_URL:-}" ]]; then
     export JFROG_URL="${JFROG_URL%/}"
+  fi
+
+  # Session secret required for Entra / auth cookies
+  if [[ -z "${AUTH_SESSION_SECRET:-}" ]]; then
+    export AUTH_SESSION_SECRET="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | xxd -p -c 32)"
   fi
 }
 
@@ -83,6 +93,29 @@ export_from_aws() {
     --output text >"$tmp"
   export_from_json "$tmp"
   rm -f "$tmp"
+}
+
+# Write project-root .env (gitignored) so yarn start / systemd can pick it up
+write_dotenv() {
+  local out="$ROOT_DIR/.env"
+  umask 077
+  cat >"$out" <<EOF
+GITHUB_TOKEN=${GITHUB_TOKEN:-}
+JIRA_EMAIL=${JIRA_EMAIL:-}
+JIRA_API_TOKEN=${JIRA_API_TOKEN:-}
+JIRA_TOKEN=${JIRA_TOKEN:-}
+JFROG_URL=${JFROG_URL:-}
+JFROG_TOKEN=${JFROG_TOKEN:-}
+GRAFANA_TOKEN=${GRAFANA_TOKEN:-}
+ARGOCD_URL=${ARGOCD_URL:-}
+ARGOCD_TOKEN=${ARGOCD_TOKEN:-}
+AZURE_CLIENT_ID=${AZURE_CLIENT_ID:-}
+AZURE_CLIENT_SECRET=${AZURE_CLIENT_SECRET:-}
+AZURE_TENANT_ID=${AZURE_TENANT_ID:-}
+AUTH_SESSION_SECRET=${AUTH_SESSION_SECRET:-}
+EOF
+  chmod 600 "$out"
+  echo "Wrote $out (mode 600, gitignored)"
 }
 
 MODE="${1:-}"
@@ -108,9 +141,12 @@ else
   return 1 2>/dev/null || exit 1
 fi
 
+write_dotenv
+
 echo "Env loaded (lengths only):"
 echo "  GITHUB_TOKEN=${#GITHUB_TOKEN}"
 echo "  JIRA_TOKEN=${#JIRA_TOKEN}"
 echo "  JFROG_TOKEN=${#JFROG_TOKEN}"
 echo "  JFROG_URL=${JFROG_URL:-}"
 echo "  AZURE_CLIENT_ID=${#AZURE_CLIENT_ID}"
+echo "  AUTH_SESSION_SECRET=${#AUTH_SESSION_SECRET}"
