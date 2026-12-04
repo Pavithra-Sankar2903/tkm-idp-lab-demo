@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restore reachable HTTP portal (fixes "can't reach this page" when HTTPS/443 is broken).
+# Stop ALL HTTP→HTTPS redirects and serve the portal on :80 only.
 # Usage: sudo bash ./scripts/restore-http.sh
 
 set -euo pipefail
@@ -19,10 +19,22 @@ if ! command -v nginx >/dev/null 2>&1; then
   fi
 fi
 
-# Remove HTTPS site that 301s everything to :443
+echo "Removing HTTPS / redirect nginx configs..."
 rm -f /etc/nginx/conf.d/nh44-backstage-https.conf
 rm -f /etc/nginx/conf.d/default.conf 2>/dev/null || true
 rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
+rm -f /etc/nginx/sites-enabled/nh44* 2>/dev/null || true
+
+# Disable any other conf that forces HTTPS redirect
+shopt -s nullglob
+for f in /etc/nginx/conf.d/*.conf /etc/nginx/sites-enabled/* /etc/nginx/sites-available/*; do
+  [[ -f "$f" ]] || continue
+  if grep -Eq 'return[[:space:]]+301[[:space:]]+https://|listen[[:space:]]+443' "$f" 2>/dev/null; then
+    echo "  disabling: $f"
+    mv "$f" "${f}.https-disabled.$(date +%s)" || rm -f "$f"
+  fi
+done
+shopt -u nullglob
 
 sed "s/3\.7\.151\.198/${HOST_IP}/g" "$ROOT_DIR/deploy/nginx-http.conf" \
   > /etc/nginx/conf.d/nh44-backstage.conf
@@ -32,12 +44,11 @@ systemctl enable nginx
 systemctl restart nginx
 
 echo
-echo "HTTP restored."
-echo "  Open:          http://${HOST_IP}/"
-echo "  Entra URI:     http://${HOST_IP}/api/auth/microsoft/handler/frame"
+echo "=== Verify (must NOT say Location: https://) ==="
+curl -sI "http://127.0.0.1/" | head -15 || true
 echo
-echo "Check from this host:"
-echo "  curl -sI http://127.0.0.1/ | head -5"
-echo "  ss -lntp | grep -E ':80|:3000|:7007' || netstat -lntp | grep -E ':80|:3000|:7007'"
+echo "Listening ports:"
+ss -lntp 2>/dev/null | grep -E ':80|:443|:3000|:7007' || netstat -lntp 2>/dev/null | grep -E ':80|:443|:3000|:7007' || true
 echo
-echo "If browser still fails: AWS Security Group must allow TCP 80 inbound."
+echo "HTTP restored. Use: http://${HOST_IP}/"
+echo "In Chrome: clear HSTS for this IP or use Incognito if it still jumps to https."
