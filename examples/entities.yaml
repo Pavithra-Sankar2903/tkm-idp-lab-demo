@@ -1,0 +1,59 @@
+---
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: examples
+spec:
+  owner: guests
+
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: example-website
+spec:
+  type: website
+  lifecycle: experimental
+  owner: guests
+  system: examples
+  providesApis: [example-grpc-api]
+
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: example-grpc-api
+spec:
+  type: grpc
+  lifecycle: experimental
+  owner: guests
+  system: examples
+  definition: |
+    syntax = "proto3";
+
+    service Exampler {
+      rpc Example (ExampleMessage) returns (ExampleMessage) {};
+    }
+
+    message ExampleMessage {
+      string example = 1;
+    };
+
+---
+# NH44 IDP — local catalog entity for plugin tabs (Jira / JFrog / Actions / Argo CD)
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: nh44-idp
+  description: NH44 Internal Developer Portal (Backstage on EC2)
+  annotations:
+    github.com/project-slug: tkm-main-org/nh44-backstage-idp
+    backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
+    jira/project-key: NH44IDP
+    jfrog-artifactory/image-name: nh44-idp
+    argocd/app-name: tkm-idp-nh44-dev
+spec:
+  type: website
+  lifecycle: production
+  owner: nd_pavithra@toyota-kirloskar.co.in
+  system: examples

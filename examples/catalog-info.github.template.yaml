@@ -1,0 +1,21 @@
+# Copy this file to the root of each GitHub repo as: catalog-info.yaml
+# Then the GitHub org catalog provider (tkm-main-org) will import it into Backstage.
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: NH44-IDP
+  description: Short description of this service
+  annotations:
+    github.com/project-slug: tkm-main-org/nh44-backstage-idp
+    backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
+    # Optional integrations:
+    # jira/project-key: NH44IDP
+    # jfrog-artifactory/image-name: REPLACE_WITH_IMAGE_NAME
+    # backstage.io/techdocs-ref: dir:.
+  tags:
+    - tkm
+spec:
+  type: service
+  lifecycle: production
+  owner: guests

@@ -1,0 +1,26 @@
+import { createApp } from '@backstage/frontend-defaults';
+import catalogPlugin from '@backstage/plugin-catalog/alpha';
+import jfrogArtifactoryPlugin from '@backstage-community/plugin-jfrog-artifactory';
+import jiraPlugin from '@roadiehq/backstage-plugin-jira/alpha';
+import githubActionsPlugin from '@backstage-community/plugin-github-actions/alpha';
+import argoCdPlugin from '@roadiehq/backstage-plugin-argo-cd/alpha';
+import { navModule } from './modules/nav';
+import { homeModule } from './modules/home';
+import { scmAuthModule } from './modules/scmAuth';
+import { argoCdFixModule } from './modules/argocd';
+
+export default createApp({
+  features: [
+    catalogPlugin,
+    navModule,
+    homeModule,
+    // PAT-based ScmAuth for GitHub Actions with Guest login
+    scmAuthModule,
+    jfrogArtifactoryPlugin,
+    jiraPlugin,
+    githubActionsPlugin,
+    argoCdPlugin,
+    // Override blank ArgoCdPage (null when API returns []) with warning + cards
+    argoCdFixModule,
+  ],
+});

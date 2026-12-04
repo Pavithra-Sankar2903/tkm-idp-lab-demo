@@ -1,0 +1,202 @@
+app:
+  title: NH44 Internal Developer Portal
+  baseUrl: http://3.7.151.198
+  listen:
+    host: 0.0.0.0
+    port: 3000
+  packages: all
+  extensions:
+    # GitHub Actions: entity tab + cards (localhost / yarn start)
+    - entity-content:github-actions: true
+    # Jira: enable dedicated entity tab
+    - entity-content:jira: true
+    # Argo CD: entity tab (needs argocd/app-name annotation)
+    - entity-content:argocd/ArgoCdPage: true
+    - page:catalog:
+        config:
+          path: /
+    - home-page-widget:home/toolkit:
+        config:
+          tools:
+            - url: https://backstage.io/docs
+              label: Docs
+              icon: docs
+            - url: https://github.com/backstage/backstage
+              label: GitHub
+              icon: github
+            - url: https://backstage.io/plugins
+              label: Plugins Directory
+              icon: kind:component
+    - home-page-widget:home/world-clock:
+        config:
+          clockConfigs:
+            - label: NYC
+              timeZone: America/New_York
+            - label: UTC
+              timeZone: UTC
+            - label: TYO
+              timeZone: Asia/Tokyo
+    - page:home:
+        disabled: true
+        config:
+          path: /
+
+organization:
+  name: Toyota Kirloskar Motor
+
+backend:
+  baseUrl: http://3.7.151.198
+  listen:
+    host: 0.0.0.0
+    port: 7007
+  csp:
+    connect-src: ["'self'", 'http:', 'https:']
+    img-src:
+      - "'self'"
+      - 'data:'
+      - https://toyotakirloskar.atlassian.net
+      - https://*.atlassian.net
+      - https://*.atlassian.com
+      - https://secure.gravatar.com
+  cors:
+    origin: http://3.7.151.198
+    methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
+    credentials: true
+  database:
+    client: better-sqlite3
+    connection: ':memory:'
+  workingDirectory: /tmp
+  reading:
+    allow:
+      - host: toyotakirloskarmotor.jfrog.io
+      - host: toyotakirloskar.atlassian.net
+      - host: github.com
+
+integrations:
+  github:
+    - host: github.com
+      token: ${GITHUB_TOKEN}
+
+proxy:
+  endpoints:
+    '/jira/api':
+      target: https://toyotakirloskar.atlassian.net
+      headers:
+        Authorization: Basic ${JIRA_TOKEN}
+        Accept: application/json
+        Content-Type: application/json
+        X-Atlassian-Token: 'no-check'
+        User-Agent: 'NH44-Backstage-IDP'
+      allowedMethods: [GET, POST, PUT, DELETE]
+      allowedHeaders: [Authorization, Accept, Content-Type, X-Atlassian-Token, User-Agent]
+      # Credentials are injected by the backend proxy; do not forward browser Authorization
+      credentials: dangerously-allow-unauthenticated
+    '/jfrog-artifactory/api':
+      target: ${JFROG_URL}
+      headers:
+        Authorization: Bearer ${JFROG_TOKEN}
+      secure: true
+      allowedMethods: [GET]
+      allowedHeaders: [Authorization]
+      credentials: dangerously-allow-unauthenticated
+
+jira:
+  proxyPath: /jira/api
+  product: cloud
+  apiVersion: '3'
+  siteUrl: https://toyotakirloskar.atlassian.net
+
+jfrogArtifactory:
+  proxyPath: /jfrog-artifactory/api
+  sortField: MODIFIED
+  pageLimit: 100
+
+# Argo CD (Roadie) — set ARGOCD_URL + ARGOCD_TOKEN in secrets.local.json
+argocd:
+  baseUrl: ${ARGOCD_URL}
+  appLocatorMethods:
+    - type: 'config'
+      instances:
+        - name: default
+          url: ${ARGOCD_URL}
+          token: ${ARGOCD_TOKEN}
+
+techdocs:
+  builder: local
+  generator:
+    runIn: local
+  publisher:
+    type: local
+
+auth:
+  environment: development
+  # Required for OAuth provider sessions (Entra)
+  session:
+    secret: ${AUTH_SESSION_SECRET}
+  providers:
+    # Keep Guest for local/demo fallback
+    guest: {}
+    # Microsoft Entra ID — register redirect URIs in Azure App Registration:
+    #   http://localhost:7007/api/auth/microsoft/handler/frame
+    #   http://3.7.151.198/api/auth/microsoft/handler/frame
+    #   http://3.7.151.198:7007/api/auth/microsoft/handler/frame
+    microsoft:
+      development:
+        clientId: ${AZURE_CLIENT_ID}
+        clientSecret: ${AZURE_CLIENT_SECRET}
+        tenantId: ${AZURE_TENANT_ID}
+        domainHint: ${AZURE_TENANT_ID}
+        signIn:
+          resolvers:
+            # Allow sign-in even if the user is not yet in the Software Catalog
+            - resolver: emailMatchingUserEntityProfileEmail
+              dangerouslyAllowSignInWithoutUserInCatalog: true
+
+scaffolder: {}
+
+catalog:
+  # Discovers catalog-info.yaml across GitHub org repos (needs GITHUB_TOKEN)
+  providers:
+    github:
+      tkmMainOrg:
+        organization: tkm-main-org
+        catalogPath: /catalog-info.yaml
+        # Skip repos that do not have the file (faster, fewer errors)
+        validateLocationsExist: true
+        filters:
+          branch: main
+        schedule:
+          frequency: { minutes: 10 }
+          timeout: { minutes: 10 }
+  import:
+    entityFilename: catalog-info.yaml
+    pullRequestBranchName: backstage-integration
+  rules:
+    - allow: [Component, System, API, Resource, Location, Template, User, Group]
+  locations:
+    # Local demo entities
+    - type: file
+      target: ../../examples/entities.yaml
+    - type: file
+      target: ../../examples/template/template.yaml
+      rules:
+        - allow: [Template]
+    - type: file
+      target: ../../examples/org.yaml
+      rules:
+        - allow: [User, Group]
+    # All GitHub org repos (generated by scripts/sync-github-repos.ps1)
+    - type: file
+      target: ../../examples/github-org-repos.yaml
+
+
+
+kubernetes:
+  serviceLocatorMethod:
+    type: multiTenant
+  clusterLocatorMethods:
+    - type: config
+      clusters: []
+
+permission:
+  enabled: false

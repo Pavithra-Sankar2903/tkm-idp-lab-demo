@@ -1,17 +1,15 @@
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
-  name: tkm-idp-lab-demo
-  description: Demo component published from Pavithra personal GitHub for local Phase 1 IDP
+  name: nh44-idp
+  description: NH44 Internal Developer Portal (Backstage on EC2)
   annotations:
-    github.com/project-slug: Pavithra-Sankar2903/tkm-idp-lab-demo
-    backstage.io/kubernetes-id: tkm-idp-lab-demo
-  tags:
-    - phase1
-    - github
-    - lab
+    github.com/project-slug: tkm-main-org/nh44-backstage-idp
+    backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
+    jira/project-key: NH44IDP
+    jfrog-artifactory/image-name: nh44-idp
+    argocd/app-name: tkm-idp-nh44-dev
 spec:
-  type: service
-  lifecycle: experimental
-  owner: guests
-  system: local-demo
+  type: website
+  owner: nd_pavithra@toyota-kirloskar.co.in
+  lifecycle: production
