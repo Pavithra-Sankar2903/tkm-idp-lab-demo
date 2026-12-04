@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import '@backstage/ui/css/styles.css';
 
-// Fallback if page is opened over plain HTTP. Prefer https://3.7.151.198 (nginx TLS).
+// Required for http://EC2-IP (not a secure context). Trusted HTTPS hostname would also work.
 // Browsers only expose crypto.randomUUID in secure contexts (https / localhost).
 if (typeof globalThis.crypto?.randomUUID !== 'function') {
   const cryptoObj = globalThis.crypto || ((globalThis as any).crypto = {});
