@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Generate self-signed TLS cert for the EC2 public IP and install nginx HTTPS proxy.
+# OPTIONAL — only use with a TRUSTED cert + real hostname for Entra.
+# Self-signed HTTPS on a raw IP breaks Microsoft Entra OAuth (popup/iframe SSL errors).
+# Lab default remains HTTP: http://3.7.151.198 + polyfill in packages/app/src/index.tsx
+#
 # Usage (on EC2 as root or with sudo):
 #   sudo bash ./scripts/setup-https.sh
 #   sudo bash ./scripts/setup-https.sh 3.7.151.198
 #
-# After this:
-#   1. Open security group: TCP 443 inbound
-#   2. Azure Entra redirect URI:
-#        https://3.7.151.198/api/auth/microsoft/handler/frame
-#   3. Restart Backstage with updated app-config (https baseUrl)
-#   4. Browse https://3.7.151.198/ (accept self-signed warning once)
+# For Entra in this lab, prefer HTTP redirect instead:
+#   http://3.7.151.198/api/auth/microsoft/handler/frame
 
 set -euo pipefail
 
