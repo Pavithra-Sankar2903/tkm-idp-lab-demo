@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# OPTIONAL — only use with a TRUSTED cert + real hostname for Entra.
-# Self-signed HTTPS on a raw IP breaks Microsoft Entra OAuth (popup/iframe SSL errors).
-# Lab default remains HTTP: http://3.7.151.198 + polyfill in packages/app/src/index.tsx
+# Generate self-signed TLS cert for the EC2 public IP and install nginx HTTPS proxy.
+# Entra redirect (must match Azure App Registration exactly):
+#   https://3.7.151.198/api/auth/microsoft/handler/frame
 #
-# Usage (on EC2 as root or with sudo):
+# After Microsoft login succeeds, Backstage returns the user to:
+#   https://3.7.151.198/   (app.baseUrl)
+#
+# Usage:
 #   sudo bash ./scripts/setup-https.sh
 #   sudo bash ./scripts/setup-https.sh 3.7.151.198
-#
-# For Entra in this lab, prefer HTTP redirect instead:
-#   http://3.7.151.198/api/auth/microsoft/handler/frame
 
 set -euo pipefail
 
@@ -41,39 +41,43 @@ fi
 
 mkdir -p "$SSL_DIR"
 
-if [[ ! -f "$CERT" || ! -f "$KEY" ]]; then
-  echo "Generating self-signed certificate for IP ${HOST_IP}..."
-  openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
-    -keyout "$KEY" \
-    -out "$CERT" \
-    -subj "/CN=${HOST_IP}/O=NH44 Backstage IDP/C=IN" \
-    -addext "subjectAltName=IP:${HOST_IP}"
-  chmod 600 "$KEY"
-  chmod 644 "$CERT"
-else
-  echo "Using existing cert: $CERT"
-fi
+echo "Generating/refreshing self-signed certificate for IP ${HOST_IP}..."
+openssl req -x509 -nodes -newkey rsa:2048 -days 825 \
+  -keyout "$KEY" \
+  -out "$CERT" \
+  -subj "/CN=${HOST_IP}/O=NH44 Backstage IDP/C=IN" \
+  -addext "subjectAltName=IP:${HOST_IP}"
+chmod 600 "$KEY"
+chmod 644 "$CERT"
 
-# Disable default site that may conflict on :80/:443
+# Remove conflicting HTTP-only site / default that may bind :80/:443
 rm -f /etc/nginx/conf.d/default.conf 2>/dev/null || true
+rm -f /etc/nginx/conf.d/nh44-backstage.conf 2>/dev/null || true
 if [[ -f /etc/nginx/sites-enabled/default ]]; then
   rm -f /etc/nginx/sites-enabled/default
 fi
 
-# Render config with this IP (in case IP differs)
 sed "s/3\.7\.151\.198/${HOST_IP}/g" "$NGINX_SRC" >"$NGINX_DST"
 
 nginx -t
 systemctl enable nginx
 systemctl restart nginx
 
+# Open local firewall if present (SG still needed in AWS)
+if command -v firewall-cmd >/dev/null 2>&1; then
+  firewall-cmd --permanent --add-service=https || true
+  firewall-cmd --permanent --add-service=http || true
+  firewall-cmd --reload || true
+fi
+
 echo
 echo "HTTPS ready."
-echo "  Portal:          https://${HOST_IP}/"
-echo "  Entra redirect:  https://${HOST_IP}/api/auth/microsoft/handler/frame"
+echo "  Portal (after login return URL):  https://${HOST_IP}/"
+echo "  Entra redirect URI (Azure):       https://${HOST_IP}/api/auth/microsoft/handler/frame"
 echo
-echo "Next:"
-echo "  1) SG / firewall: allow TCP 443"
-echo "  2) Azure App Registration → add the Entra redirect URI above (HTTPS)"
-echo "  3) Restart Backstage (yarn start / scripts/start.sh)"
-echo "  4) Browser: open https://${HOST_IP}/ and accept the self-signed warning"
+echo "Important before Microsoft sign-in:"
+echo "  1) AWS SG: allow TCP 443"
+echo "  2) Azure → App Registration → Authentication → Web redirect URI (exact HTTPS URI above)"
+echo "  3) In browser open https://${HOST_IP}/ once and accept the certificate warning"
+echo "  4) Restart Backstage, then Sign in with Microsoft"
+echo "  5) After success, popup closes and you stay on https://${HOST_IP}/"
