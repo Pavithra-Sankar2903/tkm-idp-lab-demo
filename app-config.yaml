@@ -131,27 +131,26 @@ techdocs:
 
 auth:
   environment: development
-  # Required for OAuth provider sessions (Entra)
+  # Session secret kept for when Entra is re-enabled
   session:
     secret: ${AUTH_SESSION_SECRET}
   providers:
-    # Keep Guest for local/demo fallback
+    # Guest only for now (catalog / Jira / JFrog / GitHub Actions testing)
     guest: {}
-    # Microsoft Entra ID — Azure App Registration → Web → Redirect URI (exact):
-    #   http://3.7.151.198/api/auth/microsoft/handler/frame
-    #   http://localhost:7007/api/auth/microsoft/handler/frame   (local only)
-    # After login success → return to app.baseUrl (http://3.7.151.198/)
-    microsoft:
-      development:
-        clientId: ${AZURE_CLIENT_ID}
-        clientSecret: ${AZURE_CLIENT_SECRET}
-        tenantId: ${AZURE_TENANT_ID}
-        domainHint: ${AZURE_TENANT_ID}
-        signIn:
-          resolvers:
-            # Allow sign-in even if the user is not yet in the Software Catalog
-            - resolver: emailMatchingUserEntityProfileEmail
-              dangerouslyAllowSignInWithoutUserInCatalog: true
+    # --- Microsoft Entra (disabled for now) ---
+    # Re-enable: uncomment block below + microsoft provider in packages/backend/src/index.ts
+    # Azure redirect URI: http://3.7.151.198/api/auth/microsoft/handler/frame
+    # microsoft:
+    #   development:
+    #     clientId: ${AZURE_CLIENT_ID}
+    #     clientSecret: ${AZURE_CLIENT_SECRET}
+    #     tenantId: ${AZURE_TENANT_ID}
+    #     domainHint: ${AZURE_TENANT_ID}
+    #     signIn:
+    #       resolvers:
+    #         - resolver: emailMatchingUserEntityProfileEmail
+    #           dangerouslyAllowSignInWithoutUserInCatalog: true
+
 
 scaffolder: {}
 
