@@ -55,5 +55,6 @@ metadata:
 spec:
   type: website
   lifecycle: production
-  owner: nd_pavithra@toyota-kirloskar.co.in
+  # Must be a User/Group entity ref — email becomes a missing group:default/<email>
+  owner: user:nd_pavithra
   system: examples
