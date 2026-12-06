@@ -5,12 +5,7 @@ import {
 import express from 'express';
 
 /**
- * Serves GitHub PAT credentials to the frontend ScmAuth API so
- * @backstage-community/plugin-github-actions works with Guest login
- * (no GitHub OAuth app required).
- *
- * Also serves repo tree JSON for the Repository folder browser tab
- * (same token path as Actions — avoids broken /github/api proxy 403).
+ * GitHub PAT for Actions (credentials) + Repository browser (contents/tree).
  */
 export const nh44ScmPlugin = createBackendPlugin({
   pluginId: 'nh44-scm',
@@ -44,24 +39,22 @@ export const nh44ScmPlugin = createBackendPlugin({
           return token.trim();
         };
 
+        const githubFetch = async (apiPath: string, token: string) => {
+          const url = apiPath.startsWith('http')
+            ? apiPath
+            : `https://api.github.com${apiPath}`;
+          return fetch(url, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Accept: 'application/vnd.github+json',
+              'X-GitHub-Api-Version': '2022-11-28',
+              'User-Agent': 'NH44-Backstage-IDP',
+            },
+          });
+        };
+
         router.get('/credentials', async (req, res) => {
           await httpAuth.credentials(req, { allow: ['user', 'service'] });
-
-          const token = resolveGithubToken();
-          if (!token) {
-            res.status(500).json({
-              error:
-                'GITHUB_TOKEN is not configured on the Backstage backend',
-            });
-            return;
-          }
-
-          res.json({ token });
-        });
-
-        router.get('/repos/:owner/:repo/tree', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
-
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({
@@ -69,28 +62,61 @@ export const nh44ScmPlugin = createBackendPlugin({
             });
             return;
           }
+          res.json({ token });
+        });
 
+        // Repo metadata (default branch, etc.)
+        router.get('/repos/:owner/:repo', async (req, res) => {
+          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          const token = resolveGithubToken();
+          if (!token) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return;
+          }
           const { owner, repo } = req.params;
+          const ghRes = await githubFetch(
+            `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+            token,
+          );
+          const text = await ghRes.text();
+          if (!ghRes.ok) {
+            res.status(ghRes.status).json({
+              error: `GitHub API ${ghRes.status}`,
+              detail: text.slice(0, 500),
+            });
+            return;
+          }
+          res.type('application/json').send(text);
+        });
+
+        // Folder listing like GitHub UI (contents API)
+        router.get('/repos/:owner/:repo/contents', async (req, res) => {
+          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          const token = resolveGithubToken();
+          if (!token) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return;
+          }
+          const { owner, repo } = req.params;
+          const path = String(req.query.path || '').replace(/^\/+/, '');
           const ref = String(req.query.ref || 'HEAD');
-          const url = `https://api.github.com/repos/${encodeURIComponent(
-            owner,
-          )}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(
-            ref,
-          )}?recursive=1`;
+          const apiPath = path
+            ? `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                repo,
+              )}/contents/${path
+                .split('/')
+                .map(encodeURIComponent)
+                .join('/')}?ref=${encodeURIComponent(ref)}`
+            : `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                repo,
+              )}/contents?ref=${encodeURIComponent(ref)}`;
 
           try {
-            const ghRes = await fetch(url, {
-              headers: {
-                Authorization: `Bearer ${token}`,
-                Accept: 'application/vnd.github+json',
-                'X-GitHub-Api-Version': '2022-11-28',
-                'User-Agent': 'NH44-Backstage-IDP',
-              },
-            });
+            const ghRes = await githubFetch(apiPath, token);
             const text = await ghRes.text();
             if (!ghRes.ok) {
               logger.warn(
-                `GitHub tree ${owner}/${repo}: ${ghRes.status} ${text.slice(0, 200)}`,
+                `GitHub contents ${owner}/${repo}/${path}: ${ghRes.status}`,
               );
               res.status(ghRes.status).json({
                 error: `GitHub API ${ghRes.status}`,
@@ -100,7 +126,38 @@ export const nh44ScmPlugin = createBackendPlugin({
             }
             res.type('application/json').send(text);
           } catch (err: any) {
-            logger.error(`GitHub tree request failed: ${err}`);
+            res.status(502).json({
+              error: 'Failed to reach GitHub API',
+              detail: err?.message || String(err),
+            });
+          }
+        });
+
+        // Keep recursive tree for large navigations / fallback
+        router.get('/repos/:owner/:repo/tree', async (req, res) => {
+          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          const token = resolveGithubToken();
+          if (!token) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return;
+          }
+          const { owner, repo } = req.params;
+          const ref = String(req.query.ref || 'HEAD');
+          const url = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+            repo,
+          )}/git/trees/${encodeURIComponent(ref)}?recursive=1`;
+          try {
+            const ghRes = await githubFetch(url, token);
+            const text = await ghRes.text();
+            if (!ghRes.ok) {
+              res.status(ghRes.status).json({
+                error: `GitHub API ${ghRes.status}`,
+                detail: text.slice(0, 500),
+              });
+              return;
+            }
+            res.type('application/json').send(text);
+          } catch (err: any) {
             res.status(502).json({
               error: 'Failed to reach GitHub API',
               detail: err?.message || String(err),
@@ -110,7 +167,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         httpRouter.use(router);
         logger.info(
-          'NH44 SCM ready: /api/nh44-scm/credentials and /repos/:owner/:repo/tree',
+          'NH44 SCM ready: credentials, repo, contents, tree endpoints',
         );
       },
     });
