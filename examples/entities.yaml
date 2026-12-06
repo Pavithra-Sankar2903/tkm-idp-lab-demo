@@ -53,6 +53,9 @@ metadata:
     jira/project-key: NH44IDP
     jfrog-artifactory/image-name: nh44-idp
     argocd/app-name: tkm-idp-nh44-dev
+    # Match Grafana dashboards tagged nh44-idp / alerts labeled service=nh44-idp
+    grafana/dashboard-selector: nh44-idp
+    grafana/alert-label-selector: service=nh44-idp
 spec:
   type: website
   lifecycle: production

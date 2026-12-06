@@ -13,7 +13,8 @@ yarn workspace app add \
   @backstage-community/plugin-confluence \
   @roadiehq/backstage-plugin-jira \
   @roadiehq/backstage-plugin-argo-cd \
-  @roadiehq/backstage-plugin-security-insights
+  @roadiehq/backstage-plugin-security-insights \
+  @backstage-community/plugin-grafana
 
 echo "==> Backend modules"
 yarn workspace backend add \

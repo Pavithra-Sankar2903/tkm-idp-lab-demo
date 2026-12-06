@@ -9,4 +9,5 @@
 | Argo CD | Argo CD tab | `ARGOCD_URL`, `ARGOCD_TOKEN` |
 | TechDocs | Docs / View TechDocs | local builder |
 | CodeQL | CodeQL tab (Security Insights) | `GITHUB_TOKEN` with code scanning / `security_events` read |
+| Grafana | Overview dashboards + alerts | `GRAFANA_URL`, `GRAFANA_TOKEN` |
 | Microsoft Entra | Sign-in | `AZURE_*`, `AUTH_SESSION_SECRET` |

@@ -38,6 +38,7 @@ export_from_json() {
   export GITHUB_TOKEN="$(json_get GITHUB_TOKEN "$file")"
   export JFROG_URL="$(json_get JFROG_URL "$file")"
   export JFROG_TOKEN="$(json_get JFROG_TOKEN "$file")"
+  export GRAFANA_URL="$(json_get GRAFANA_URL "$file")"
   export GRAFANA_TOKEN="$(json_get GRAFANA_TOKEN "$file")"
   export ARGOCD_URL="$(json_get ARGOCD_URL "$file")"
   export ARGOCD_TOKEN="$(json_get ARGOCD_TOKEN "$file")"
@@ -114,6 +115,7 @@ JIRA_API_TOKEN=${JIRA_API_TOKEN:-}
 JIRA_TOKEN=${JIRA_TOKEN:-}
 JFROG_URL=${JFROG_URL:-}
 JFROG_TOKEN=${JFROG_TOKEN:-}
+GRAFANA_URL=${GRAFANA_URL:-}
 GRAFANA_TOKEN=${GRAFANA_TOKEN:-}
 ARGOCD_URL=${ARGOCD_URL:-}
 ARGOCD_TOKEN=${ARGOCD_TOKEN:-}
@@ -133,6 +135,16 @@ ensure_argocd_url() {
     export ARGOCD_URL="https://argocd.invalid"
   else
     export ARGOCD_URL="${ARGOCD_URL%/}"
+  fi
+}
+
+# Grafana proxy target must be non-empty for config substitution
+ensure_grafana_url() {
+  if [[ -z "${GRAFANA_URL:-}" ]]; then
+    echo "WARNING: GRAFANA_URL empty — Grafana cards will fail until set" >&2
+    export GRAFANA_URL="https://grafana.invalid"
+  else
+    export GRAFANA_URL="${GRAFANA_URL%/}"
   fi
 }
 
@@ -160,6 +172,7 @@ else
 fi
 
 ensure_argocd_url
+ensure_grafana_url
 write_dotenv
 
 echo "Env loaded (lengths only):"
@@ -167,5 +180,7 @@ echo "  GITHUB_TOKEN=${#GITHUB_TOKEN}"
 echo "  JIRA_TOKEN=${#JIRA_TOKEN}"
 echo "  JFROG_TOKEN=${#JFROG_TOKEN}"
 echo "  JFROG_URL=${JFROG_URL:-}"
+echo "  GRAFANA_URL=${GRAFANA_URL:-}"
+echo "  GRAFANA_TOKEN=${#GRAFANA_TOKEN}"
 echo "  AZURE_CLIENT_ID=${#AZURE_CLIENT_ID}"
 echo "  AUTH_SESSION_SECRET=${#AUTH_SESSION_SECRET}"

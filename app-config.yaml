@@ -23,6 +23,10 @@ app:
     - entity-content:app/github-repo-tree: true
     # CodeQL / GitHub code scanning (needs project-slug + token with security_events)
     - entity-content:app/security-insights: true
+    # Grafana overview cards (needs grafana/* annotations + GRAFANA_URL/TOKEN)
+    - entity-card:grafana/dashboards: true
+    - entity-card:grafana/alerts: true
+    - entity-card:grafana/overview-dashboard: true
     - page:catalog:
         config:
           path: /
@@ -121,6 +125,15 @@ proxy:
       allowedMethods: [GET]
       allowedHeaders: [Authorization, Accept, X-GitHub-Api-Version, User-Agent]
       credentials: dangerously-allow-unauthenticated
+    '/grafana/api':
+      # Set GRAFANA_URL to your Grafana base (no trailing slash), e.g. https://grafana.example.com
+      target: ${GRAFANA_URL}
+      headers:
+        Authorization: Bearer ${GRAFANA_TOKEN}
+      secure: true
+      allowedMethods: [GET]
+      allowedHeaders: [Authorization]
+      credentials: dangerously-allow-unauthenticated
 
 jira:
   proxyPath: /jira/api
@@ -151,6 +164,12 @@ jfrogArtifactory:
   proxyPath: /jfrog-artifactory/api
   sortField: MODIFIED
   pageLimit: 100
+
+# Grafana — set GRAFANA_URL + GRAFANA_TOKEN in secrets / .env
+grafana:
+  domain: ${GRAFANA_URL}
+  proxyPath: /grafana/api
+  unifiedAlerting: true
 
 # Argo CD (Roadie) — set ARGOCD_URL + ARGOCD_TOKEN in secrets.local.json
 argocd:

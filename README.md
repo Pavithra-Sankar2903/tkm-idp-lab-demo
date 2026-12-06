@@ -58,6 +58,7 @@ Open **`http://3.7.151.198/`** (nginx, no `:3000`) → Guest → Catalog → **n
 | Argo CD | `argocd` + backend | Entity **Argo CD** tab |
 | TechDocs | `techdocs` + `docs/` | View TechDocs |
 | CodeQL / Security Insights | entity tab + `.github/workflows/codeql.yml` | Entity **CodeQL** tab (alerts); workflow on push/schedule — no PR gate |
+| Grafana | `proxy` + `grafana` | Overview dashboards + alerts cards |
 | Guest + Entra | `auth.providers` | Guest + Microsoft sign-in |
 
 ## Secrets JSON shape

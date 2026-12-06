@@ -22,6 +22,7 @@ function Set-Env([string]$Name, $Value) {
 Set-Env "GITHUB_TOKEN" $json.GITHUB_TOKEN
 Set-Env "JFROG_URL" ($json.JFROG_URL -replace '/$','')
 Set-Env "JFROG_TOKEN" $json.JFROG_TOKEN
+Set-Env "GRAFANA_URL" (($json.GRAFANA_URL) -replace '/$','')
 Set-Env "GRAFANA_TOKEN" $json.GRAFANA_TOKEN
 Set-Env "ARGOCD_TOKEN" $json.ARGOCD_TOKEN
 Set-Env "ARGOCD_URL" (($json.ARGOCD_URL) -replace '/$','')
@@ -39,6 +40,11 @@ if (-not $env:AUTH_SESSION_SECRET) {
 if (-not $env:ARGOCD_URL) {
   Write-Warning "ARGOCD_URL is empty in secrets.local.json — Argo CD API calls will fail until you set the real base URL"
   $env:ARGOCD_URL = "https://argocd.invalid"
+}
+
+if (-not $env:GRAFANA_URL) {
+  Write-Warning "GRAFANA_URL is empty — Grafana cards will fail until you set the real base URL"
+  $env:GRAFANA_URL = "https://grafana.invalid"
 }
 
 $jiraEmail = $json.JIRA_EMAIL
