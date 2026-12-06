@@ -23,10 +23,11 @@ app:
     - entity-content:app/github-repo-tree: true
     # CodeQL / GitHub code scanning (needs project-slug + token with security_events)
     - entity-content:app/security-insights: true
-    # Grafana overview cards (needs grafana/* annotations + GRAFANA_URL/TOKEN)
-    - entity-card:grafana/dashboards: true
+    # Grafana: alerts on Overview; dashboards embed in Grafana tab (Cloud blocks iframes)
+    - entity-card:grafana/dashboards: false
     - entity-card:grafana/alerts: true
-    - entity-card:grafana/overview-dashboard: true
+    - entity-card:grafana/overview-dashboard: false
+    - entity-content:app/grafana-dashboard: true
     - page:catalog:
         config:
           path: /
@@ -131,6 +132,7 @@ proxy:
       headers:
         Authorization: Bearer ${GRAFANA_TOKEN}
       secure: true
+      # Include /render for in-app panel images (Grafana Cloud blocks iframes)
       allowedMethods: [GET]
       allowedHeaders: [Authorization]
       credentials: dangerously-allow-unauthenticated

@@ -12,6 +12,7 @@ import { scmAuthModule } from './modules/scmAuth';
 import { argoCdFixModule } from './modules/argocd';
 import { githubRepoTreeModule } from './modules/githubRepoTree';
 import { securityInsightsModule } from './modules/securityInsights';
+import { grafanaDashboardModule } from './modules/grafana';
 
 export default createApp({
   features: [
@@ -32,8 +33,9 @@ export default createApp({
     githubRepoTreeModule,
     // CodeQL / GitHub code scanning alerts
     securityInsightsModule,
-    // Grafana dashboards + alerts on Overview
+    // Grafana alerts card on Overview; dashboards embed in Grafana tab
     grafanaPlugin,
+    grafanaDashboardModule,
   ],
 });
 
