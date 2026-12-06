@@ -13,16 +13,16 @@ import {
   TableBody,
   TableCell,
   TableContainer,
-  TableHead,
   TableRow,
   Typography,
   makeStyles,
 } from '@material-ui/core';
 import FolderIcon from '@material-ui/icons/Folder';
+import FolderOpenIcon from '@material-ui/icons/FolderOpen';
 import InsertDriveFileOutlinedIcon from '@material-ui/icons/InsertDriveFileOutlined';
-import ArrowBackIcon from '@material-ui/icons/ArrowBack';
+import ExpandMoreIcon from '@material-ui/icons/ExpandMore';
+import ChevronRightIcon from '@material-ui/icons/ChevronRight';
 import OpenInNewIcon from '@material-ui/icons/OpenInNew';
-import CodeIcon from '@material-ui/icons/Code';
 import { Content, WarningPanel } from '@backstage/core-components';
 import { useApi, discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
@@ -37,161 +37,234 @@ type ContentItem = {
   download_url?: string | null;
 };
 
-const useStyles = makeStyles(theme => ({
-  wrap: {
-    border: `1px solid ${theme.palette.type === 'dark' ? '#30363d' : '#d0d7de'}`,
-    borderRadius: 6,
-    overflow: 'hidden',
-    backgroundColor: theme.palette.type === 'dark' ? '#0d1117' : '#ffffff',
-  },
-  header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing(1),
-    flexWrap: 'wrap',
-    padding: theme.spacing(1.5, 2),
-    borderBottom: `1px solid ${
-      theme.palette.type === 'dark' ? '#30363d' : '#d0d7de'
-    }`,
-    backgroundColor: theme.palette.type === 'dark' ? '#161b22' : '#f6f8fa',
-  },
-  repoTitle: {
-    fontWeight: 600,
-    fontSize: '1.05rem',
-    fontFamily:
-      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-  },
-  branchSelect: {
-    minWidth: 140,
-    backgroundColor: theme.palette.type === 'dark' ? '#21262d' : '#ffffff',
-    borderRadius: 6,
-    '& .MuiOutlinedInput-notchedOutline': {
-      borderColor: theme.palette.type === 'dark' ? '#30363d' : '#d0d7de',
+type TreeEntry = {
+  path: string;
+  type: 'blob' | 'tree' | 'commit';
+  sha: string;
+  size?: number;
+};
+
+type TreeNode = {
+  name: string;
+  path: string;
+  type: 'file' | 'dir';
+  children: TreeNode[];
+};
+
+const useStyles = makeStyles(theme => {
+  const border = theme.palette.type === 'dark' ? '#d0d7de' : '#d0d7de';
+  const borderDark = theme.palette.type === 'dark' ? '#30363d' : '#d0d7de';
+  const muted = theme.palette.type === 'dark' ? '#656d76' : '#656d76';
+  const link = theme.palette.type === 'dark' ? '#0969da' : '#0969da';
+  const hover = theme.palette.type === 'dark' ? '#f6f8fa' : '#f6f8fa';
+  const selected = theme.palette.type === 'dark' ? '#ddf4ff' : '#ddf4ff';
+  const bg = theme.palette.type === 'dark' ? '#ffffff' : '#ffffff';
+  const sideBg = theme.palette.type === 'dark' ? '#f6f8fa' : '#f6f8fa';
+
+  return {
+    wrap: {
+      display: 'flex',
+      border: `1px solid ${borderDark}`,
+      borderRadius: 6,
+      overflow: 'hidden',
+      backgroundColor: bg,
+      minHeight: 520,
+      // Force a light GitHub-like look in both themes for this panel
+      color: '#1f2328',
     },
-    '& .MuiSelect-select': {
-      paddingTop: 6,
-      paddingBottom: 6,
-      fontSize: '0.85rem',
+    sidebar: {
+      width: 280,
+      minWidth: 220,
+      maxWidth: 320,
+      borderRight: `1px solid ${border}`,
+      backgroundColor: sideBg,
+      display: 'flex',
+      flexDirection: 'column',
+      overflow: 'hidden',
+    },
+    sideHeader: {
+      padding: theme.spacing(1.25, 1.5),
+      borderBottom: `1px solid ${border}`,
+      backgroundColor: '#ffffff',
+    },
+    branchSelect: {
+      width: '100%',
+      backgroundColor: '#ffffff',
+      borderRadius: 6,
+      '& .MuiOutlinedInput-notchedOutline': {
+        borderColor: border,
+      },
+      '& .MuiSelect-select': {
+        paddingTop: 6,
+        paddingBottom: 6,
+        fontSize: '0.85rem',
+        fontWeight: 600,
+      },
+    },
+    treeScroll: {
+      flex: 1,
+      overflow: 'auto',
+      padding: theme.spacing(0.5, 0),
+    },
+    treeRow: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 2,
+      width: '100%',
+      border: 'none',
+      background: 'none',
+      textAlign: 'left',
+      cursor: 'pointer',
+      padding: '3px 8px',
+      fontSize: '0.8rem',
+      color: '#1f2328',
+      fontFamily: 'inherit',
+      borderRadius: 0,
+      '&:hover': {
+        backgroundColor: hover,
+      },
+    },
+    treeRowActive: {
+      backgroundColor: `${selected} !important`,
       fontWeight: 600,
     },
-  },
-  breadcrumbBar: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: theme.spacing(1),
-    padding: theme.spacing(1.25, 2),
-    borderBottom: `1px solid ${
-      theme.palette.type === 'dark' ? '#30363d' : '#d0d7de'
-    }`,
-    backgroundColor: theme.palette.type === 'dark' ? '#0d1117' : '#ffffff',
-  },
-  crumb: {
-    cursor: 'pointer',
-    fontWeight: 600,
-    color: theme.palette.type === 'dark' ? '#2f81f7' : '#0969da',
-    border: 'none',
-    background: 'none',
-    padding: 0,
-    font: 'inherit',
-  },
-  tableHead: {
-    backgroundColor: theme.palette.type === 'dark' ? '#161b22' : '#f6f8fa',
-  },
-  headCell: {
-    fontWeight: 600,
-    fontSize: '0.75rem',
-    color: theme.palette.type === 'dark' ? '#8b949e' : '#656d76',
-    borderBottom: `1px solid ${
-      theme.palette.type === 'dark' ? '#30363d' : '#d0d7de'
-    }`,
-    paddingTop: 8,
-    paddingBottom: 8,
-  },
-  row: {
-    cursor: 'pointer',
-    '&:hover': {
-      backgroundColor: theme.palette.type === 'dark' ? '#161b22' : '#f6f8fa',
+    treeLabel: {
+      overflow: 'hidden',
+      textOverflow: 'ellipsis',
+      whiteSpace: 'nowrap',
+      flex: 1,
     },
-  },
-  cell: {
-    borderBottom: `1px solid ${
-      theme.palette.type === 'dark' ? '#21262d' : '#d8dee4'
-    }`,
-    paddingTop: 8,
-    paddingBottom: 8,
-  },
-  nameCell: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-  },
-  folderIcon: {
-    color: theme.palette.type === 'dark' ? '#8b949e' : '#54aeff',
-  },
-  fileIcon: {
-    color: theme.palette.type === 'dark' ? '#8b949e' : '#656d76',
-  },
-  nameLink: {
-    color: theme.palette.type === 'dark' ? '#e6edf3' : '#1f2328',
-    fontWeight: 500,
-    '&:hover': {
-      color: theme.palette.type === 'dark' ? '#2f81f7' : '#0969da',
-      textDecoration: 'underline',
+    chevron: {
+      width: 18,
+      height: 18,
+      color: muted,
+      flexShrink: 0,
     },
-  },
-  muted: {
-    color: theme.palette.type === 'dark' ? '#8b949e' : '#656d76',
-    fontSize: '0.8rem',
-  },
-  fileViewHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing(1),
-    flexWrap: 'wrap',
-    padding: theme.spacing(1, 2),
-    borderBottom: `1px solid ${
-      theme.palette.type === 'dark' ? '#30363d' : '#d0d7de'
-    }`,
-    backgroundColor: theme.palette.type === 'dark' ? '#161b22' : '#f6f8fa',
-  },
-  fileMeta: {
-    color: theme.palette.type === 'dark' ? '#8b949e' : '#656d76',
-    fontSize: '0.8rem',
-  },
-  codeWrap: {
-    display: 'flex',
-    overflow: 'auto',
-    maxHeight: '70vh',
-    backgroundColor: theme.palette.type === 'dark' ? '#0d1117' : '#ffffff',
-  },
-  lineNumbers: {
-    flexShrink: 0,
-    padding: theme.spacing(2, 1.5),
-    textAlign: 'right',
-    userSelect: 'none',
-    color: theme.palette.type === 'dark' ? '#6e7681' : '#8c959f',
-    borderRight: `1px solid ${
-      theme.palette.type === 'dark' ? '#21262d' : '#d8dee4'
-    }`,
-    fontSize: '0.8rem',
-    fontFamily:
-      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-    lineHeight: 1.5,
-  },
-  code: {
-    margin: 0,
-    padding: theme.spacing(2),
-    flex: 1,
-    fontSize: '0.8rem',
-    fontFamily:
-      'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-    whiteSpace: 'pre',
-    lineHeight: 1.5,
-    color: theme.palette.type === 'dark' ? '#e6edf3' : '#1f2328',
-  },
-}));
+    chevronSpacer: {
+      width: 18,
+      flexShrink: 0,
+    },
+    folderIcon: {
+      color: '#54aeff',
+      fontSize: '1rem !important',
+      flexShrink: 0,
+    },
+    fileIcon: {
+      color: muted,
+      fontSize: '1rem !important',
+      flexShrink: 0,
+    },
+    main: {
+      flex: 1,
+      minWidth: 0,
+      display: 'flex',
+      flexDirection: 'column',
+      backgroundColor: '#ffffff',
+    },
+    mainHeader: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: theme.spacing(1),
+      flexWrap: 'wrap',
+      padding: theme.spacing(1.25, 2),
+      borderBottom: `1px solid ${border}`,
+    },
+    crumb: {
+      cursor: 'pointer',
+      fontWeight: 600,
+      color: link,
+      border: 'none',
+      background: 'none',
+      padding: 0,
+      font: 'inherit',
+      fontSize: '0.9rem',
+    },
+    crumbCurrent: {
+      color: '#1f2328',
+      fontWeight: 600,
+      fontSize: '0.9rem',
+    },
+    muted: {
+      color: muted,
+      fontSize: '0.8rem',
+    },
+    row: {
+      cursor: 'pointer',
+      '&:hover': {
+        backgroundColor: hover,
+      },
+    },
+    cell: {
+      borderBottom: `1px solid #d8dee4`,
+      paddingTop: 8,
+      paddingBottom: 8,
+      fontSize: '0.875rem',
+    },
+    nameCell: {
+      display: 'flex',
+      alignItems: 'center',
+      gap: 10,
+    },
+    nameLink: {
+      color: '#1f2328',
+      fontWeight: 500,
+      '&:hover': {
+        color: link,
+        textDecoration: 'underline',
+      },
+    },
+    parentRow: {
+      color: link,
+      fontWeight: 600,
+    },
+    fileViewHeader: {
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: theme.spacing(1),
+      flexWrap: 'wrap',
+      padding: theme.spacing(1, 2),
+      borderBottom: `1px solid ${border}`,
+      backgroundColor: '#f6f8fa',
+    },
+    codeWrap: {
+      display: 'flex',
+      overflow: 'auto',
+      flex: 1,
+      maxHeight: '70vh',
+      backgroundColor: '#ffffff',
+    },
+    lineNumbers: {
+      flexShrink: 0,
+      padding: theme.spacing(2, 1.5),
+      textAlign: 'right',
+      userSelect: 'none',
+      color: '#8c959f',
+      borderRight: `1px solid #d8dee4`,
+      fontSize: '0.8rem',
+      fontFamily:
+        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      lineHeight: 1.5,
+    },
+    code: {
+      margin: 0,
+      padding: theme.spacing(2),
+      flex: 1,
+      fontSize: '0.8rem',
+      fontFamily:
+        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      whiteSpace: 'pre',
+      lineHeight: 1.5,
+      color: '#1f2328',
+    },
+    empty: {
+      padding: theme.spacing(4),
+      textAlign: 'center',
+      color: muted,
+    },
+  };
+});
 
 function parseSlug(entity: ReturnType<typeof useEntity>['entity']): {
   owner: string;
@@ -218,6 +291,184 @@ function formatSize(bytes?: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function buildTree(entries: TreeEntry[]): TreeNode[] {
+  const root: TreeNode[] = [];
+  const map = new Map<string, TreeNode>();
+
+  const ensureDir = (path: string): TreeNode => {
+    const existing = map.get(path);
+    if (existing) {
+      return existing;
+    }
+    const name = path.includes('/') ? path.slice(path.lastIndexOf('/') + 1) : path;
+    const node: TreeNode = { name, path, type: 'dir', children: [] };
+    map.set(path, node);
+    const parentPath = path.includes('/')
+      ? path.slice(0, path.lastIndexOf('/'))
+      : '';
+    if (!parentPath) {
+      root.push(node);
+    } else {
+      ensureDir(parentPath).children.push(node);
+    }
+    return node;
+  };
+
+  // Sort so parents come before children
+  const sorted = [...entries].sort((a, b) => a.path.localeCompare(b.path));
+  for (const entry of sorted) {
+    if (entry.type === 'tree') {
+      ensureDir(entry.path);
+      continue;
+    }
+    if (entry.type !== 'blob') {
+      continue;
+    }
+    const name = entry.path.includes('/')
+      ? entry.path.slice(entry.path.lastIndexOf('/') + 1)
+      : entry.path;
+    const node: TreeNode = {
+      name,
+      path: entry.path,
+      type: 'file',
+      children: [],
+    };
+    map.set(entry.path, node);
+    const parentPath = entry.path.includes('/')
+      ? entry.path.slice(0, entry.path.lastIndexOf('/'))
+      : '';
+    if (!parentPath) {
+      root.push(node);
+    } else {
+      ensureDir(parentPath).children.push(node);
+    }
+  }
+
+  const sortNodes = (nodes: TreeNode[]) => {
+    nodes.sort((a, b) => {
+      if (a.type !== b.type) {
+        return a.type === 'dir' ? -1 : 1;
+      }
+      return a.name.localeCompare(b.name);
+    });
+    nodes.forEach(n => sortNodes(n.children));
+  };
+  sortNodes(root);
+  return root;
+}
+
+function decodeFileContent(data: {
+  content?: string;
+  encoding?: string;
+  size?: number;
+}) {
+  if (!data.content) {
+    return data.size && data.size > 0
+      ? '(binary or empty file — open on GitHub)'
+      : '';
+  }
+  if (data.encoding === 'base64') {
+    try {
+      const binary = atob(data.content.replace(/\n/g, ''));
+      const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+      const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+      const sample = text.slice(0, 2000);
+      const nonPrintable = (sample.match(/[\x00-\x08\x0e-\x1f]/g) || []).length;
+      if (nonPrintable > sample.length * 0.1) {
+        return '(binary file — open on GitHub)';
+      }
+      return text.length > 400_000
+        ? `${text.slice(0, 400_000)}\n\n… truncated …`
+        : text;
+    } catch {
+      return '(unable to decode file content)';
+    }
+  }
+  return String(data.content);
+}
+
+type SidebarTreeProps = {
+  nodes: TreeNode[];
+  depth: number;
+  expanded: Set<string>;
+  selectedPath: string;
+  onToggle: (path: string) => void;
+  onOpenDir: (path: string) => void;
+  onOpenFile: (path: string, name: string) => void;
+  classes: ReturnType<typeof useStyles>;
+};
+
+const SidebarTree = ({
+  nodes,
+  depth,
+  expanded,
+  selectedPath,
+  onToggle,
+  onOpenDir,
+  onOpenFile,
+  classes,
+}: SidebarTreeProps) => (
+  <>
+    {nodes.map(node => {
+      const isDir = node.type === 'dir';
+      const isOpen = expanded.has(node.path);
+      const isActive = selectedPath === node.path;
+      return (
+        <React.Fragment key={node.path}>
+          <button
+            type="button"
+            className={`${classes.treeRow} ${
+              isActive ? classes.treeRowActive : ''
+            }`}
+            style={{ paddingLeft: 8 + depth * 14 }}
+            onClick={() => {
+              if (isDir) {
+                onToggle(node.path);
+                onOpenDir(node.path);
+              } else {
+                onOpenFile(node.path, node.name);
+              }
+            }}
+            title={node.path}
+          >
+            {isDir ? (
+              isOpen ? (
+                <ExpandMoreIcon className={classes.chevron} />
+              ) : (
+                <ChevronRightIcon className={classes.chevron} />
+              )
+            ) : (
+              <span className={classes.chevronSpacer} />
+            )}
+            {isDir ? (
+              isOpen ? (
+                <FolderOpenIcon className={classes.folderIcon} />
+              ) : (
+                <FolderIcon className={classes.folderIcon} />
+              )
+            ) : (
+              <InsertDriveFileOutlinedIcon className={classes.fileIcon} />
+            )}
+            <span className={classes.treeLabel}>{node.name}</span>
+          </button>
+          {isDir && isOpen && node.children.length > 0 && (
+            <SidebarTree
+              nodes={node.children}
+              depth={depth + 1}
+              expanded={expanded}
+              selectedPath={selectedPath}
+              onToggle={onToggle}
+              onOpenDir={onOpenDir}
+              onOpenFile={onOpenFile}
+              classes={classes}
+            />
+          )}
+        </React.Fragment>
+      );
+    })}
+  </>
+);
+
 export const GithubRepoTreeContent = () => {
   const classes = useStyles();
   const { entity } = useEntity();
@@ -227,6 +478,9 @@ export const GithubRepoTreeContent = () => {
 
   const [branch, setBranch] = useState('main');
   const [branches, setBranches] = useState<string[]>([]);
+  const [treeRoots, setTreeRoots] = useState<TreeNode[]>([]);
+  const [treeLoading, setTreeLoading] = useState(false);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [cwd, setCwd] = useState('');
   const [items, setItems] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -239,6 +493,8 @@ export const GithubRepoTreeContent = () => {
   const githubRoot = slug
     ? `https://github.com/${slug.owner}/${slug.repo}`
     : '';
+
+  const selectedPath = fileView?.path || cwd;
 
   const scmFetch = useCallback(
     async (path: string) => {
@@ -260,6 +516,7 @@ export const GithubRepoTreeContent = () => {
     [discoveryApi, fetchApi],
   );
 
+  // Load branches + default branch
   useEffect(() => {
     let cancelled = false;
     async function loadMeta() {
@@ -277,7 +534,11 @@ export const GithubRepoTreeContent = () => {
         const list: string[] = branchData.branches || [];
         setBranches(list);
         const defaultBranch = repo.default_branch || 'main';
-        setBranch(list.includes(defaultBranch) ? defaultBranch : list[0] || defaultBranch);
+        setBranch(
+          list.includes(defaultBranch)
+            ? defaultBranch
+            : list[0] || defaultBranch,
+        );
       } catch {
         /* keep main */
       }
@@ -288,17 +549,51 @@ export const GithubRepoTreeContent = () => {
     };
   }, [slug, scmFetch]);
 
+  // Load full recursive tree for sidebar
+  useEffect(() => {
+    let cancelled = false;
+    async function loadTree() {
+      if (!slug) {
+        return;
+      }
+      setTreeLoading(true);
+      try {
+        const data = await scmFetch(
+          `/repos/${slug.owner}/${slug.repo}/tree?ref=${encodeURIComponent(
+            branch,
+          )}`,
+        );
+        if (cancelled) {
+          return;
+        }
+        const entries: TreeEntry[] = data.tree || [];
+        setTreeRoots(buildTree(entries));
+        setExpanded(new Set());
+      } catch {
+        if (!cancelled) {
+          setTreeRoots([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setTreeLoading(false);
+        }
+      }
+    }
+    loadTree();
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, branch, scmFetch]);
+
+  // Load folder listing for main panel
   useEffect(() => {
     let cancelled = false;
     async function loadContents() {
-      if (!slug) {
+      if (!slug || fileView) {
         return;
       }
       setLoading(true);
       setError(null);
-      setFileView(null);
-      setFileText(null);
-      setFileError(null);
       try {
         const q = new URLSearchParams({
           ref: branch,
@@ -310,13 +605,8 @@ export const GithubRepoTreeContent = () => {
         if (cancelled) {
           return;
         }
-        // File object when path points to a single file
         if (!Array.isArray(data)) {
-          if (data.type === 'file') {
-            setItems([data]);
-          } else {
-            setItems([]);
-          }
+          setItems(data.type === 'file' ? [data] : []);
           return;
         }
         const sorted = [...data].sort((a: ContentItem, b: ContentItem) => {
@@ -341,62 +631,87 @@ export const GithubRepoTreeContent = () => {
     return () => {
       cancelled = true;
     };
-  }, [slug, branch, cwd, scmFetch]);
+  }, [slug, branch, cwd, fileView, scmFetch]);
 
-  const decodeFileContent = (data: {
-    content?: string;
-    encoding?: string;
-    size?: number;
-  }) => {
-    if (!data.content) {
-      return data.size && data.size > 0
-        ? '(binary or empty file — open on GitHub)'
-        : '';
-    }
-    if (data.encoding === 'base64') {
-      try {
-        const binary = atob(data.content.replace(/\n/g, ''));
-        const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-        const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-        // Heuristic: mostly non-printable → treat as binary
-        const sample = text.slice(0, 2000);
-        const nonPrintable = (sample.match(/[\x00-\x08\x0e-\x1f]/g) || [])
-          .length;
-        if (nonPrintable > sample.length * 0.1) {
-          return '(binary file — open on GitHub)';
+  const openDir = (path: string) => {
+    setFileView(null);
+    setFileText(null);
+    setFileError(null);
+    setCwd(path);
+    // Expand ancestors
+    setExpanded(prev => {
+      const next = new Set(prev);
+      if (path) {
+        next.add(path);
+        const parts = path.split('/');
+        for (let i = 1; i < parts.length; i += 1) {
+          next.add(parts.slice(0, i).join('/'));
         }
-        return text.length > 400_000
-          ? `${text.slice(0, 400_000)}\n\n… truncated …`
-          : text;
-      } catch {
-        return '(unable to decode file content)';
       }
-    }
-    return String(data.content);
+      return next;
+    });
   };
 
-  const openFile = async (item: ContentItem) => {
-    if (item.type !== 'file' || !slug) {
+  const openFile = async (path: string, name: string) => {
+    if (!slug) {
       return;
     }
-    setFileView(item);
+    const parent = path.includes('/')
+      ? path.slice(0, path.lastIndexOf('/'))
+      : '';
+    setCwd(parent);
+    setExpanded(prev => {
+      const next = new Set(prev);
+      if (parent) {
+        next.add(parent);
+        const parts = parent.split('/');
+        for (let i = 1; i < parts.length; i += 1) {
+          next.add(parts.slice(0, i).join('/'));
+        }
+      }
+      return next;
+    });
+    setFileView({
+      name,
+      path,
+      type: 'file',
+      sha: '',
+    });
     setFileLoading(true);
     setFileText(null);
     setFileError(null);
     try {
-      const q = new URLSearchParams({
-        ref: branch,
-        path: item.path,
-      });
+      const q = new URLSearchParams({ ref: branch, path });
       const data = await scmFetch(
         `/repos/${slug.owner}/${slug.repo}/contents?${q.toString()}`,
       );
+      setFileView({
+        name: data.name || name,
+        path: data.path || path,
+        type: 'file',
+        size: data.size,
+        sha: data.sha || '',
+        html_url: data.html_url,
+        download_url: data.download_url,
+      });
       setFileText(decodeFileContent(data));
     } catch (e: any) {
       setFileError(e?.message || String(e));
     } finally {
       setFileLoading(false);
     }
+  };
+
+  const toggleExpand = (path: string) => {
+    setExpanded(prev => {
+      const next = new Set(prev);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
   };
 
   const closeFile = () => {
@@ -415,24 +730,26 @@ export const GithubRepoTreeContent = () => {
     );
   }
 
-  const crumbs = cwd ? cwd.split('/') : [];
+  const crumbs = fileView
+    ? fileView.path.split('/')
+    : cwd
+    ? cwd.split('/')
+    : [];
 
   return (
     <Content>
       <Box className={classes.wrap}>
-        <Box className={classes.header}>
-          <Box display="flex" alignItems="center" style={{ gap: 10 }}>
-            <CodeIcon fontSize="small" />
-            <Typography className={classes.repoTitle}>
-              {slug.owner}/{slug.repo}
-            </Typography>
-            <FormControl variant="outlined" size="small">
+        {/* Left: file tree */}
+        <Box className={classes.sidebar}>
+          <Box className={classes.sideHeader}>
+            <FormControl variant="outlined" size="small" fullWidth>
               <Select
                 className={classes.branchSelect}
                 value={branch}
                 onChange={e => {
                   setBranch(String(e.target.value));
                   setCwd('');
+                  closeFile();
                 }}
                 displayEmpty
               >
@@ -444,235 +761,244 @@ export const GithubRepoTreeContent = () => {
               </Select>
             </FormControl>
           </Box>
-          <Button
-            size="small"
-            variant="outlined"
-            startIcon={<OpenInNewIcon />}
-            href={cwd ? `${githubRoot}/tree/${branch}/${cwd}` : githubRoot}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Open on GitHub
-          </Button>
+          <Box className={classes.treeScroll}>
+            {treeLoading ? (
+              <Box display="flex" justifyContent="center" p={3}>
+                <CircularProgress size={22} />
+              </Box>
+            ) : treeRoots.length === 0 ? (
+              <Typography className={classes.empty}>No files</Typography>
+            ) : (
+              <SidebarTree
+                nodes={treeRoots}
+                depth={0}
+                expanded={expanded}
+                selectedPath={selectedPath}
+                onToggle={toggleExpand}
+                onOpenDir={openDir}
+                onOpenFile={openFile}
+                classes={classes}
+              />
+            )}
+          </Box>
         </Box>
 
-        <Box className={classes.breadcrumbBar}>
-          {(cwd !== '' || fileView) && (
-            <IconButton
-              size="small"
-              onClick={() => {
-                if (fileView) {
+        {/* Right: folder listing or file content */}
+        <Box className={classes.main}>
+          <Box className={classes.mainHeader}>
+            <Breadcrumbs separator="/">
+              <button
+                type="button"
+                className={classes.crumb}
+                onClick={() => {
                   closeFile();
-                  return;
+                  openDir('');
+                }}
+              >
+                {slug.repo}
+              </button>
+              {crumbs.map((part, i) => {
+                const path = crumbs.slice(0, i + 1).join('/');
+                const isLast = i === crumbs.length - 1;
+                if (isLast && fileView) {
+                  return (
+                    <span key={path} className={classes.crumbCurrent}>
+                      {part}
+                    </span>
+                  );
                 }
-                const parts = cwd.split('/');
-                parts.pop();
-                setCwd(parts.join('/'));
-              }}
-              title={fileView ? 'Back to folder' : 'Parent directory'}
-            >
-              <ArrowBackIcon fontSize="small" />
-            </IconButton>
-          )}
-          <Breadcrumbs separator="/">
-            <button
-              type="button"
-              className={classes.crumb}
-              onClick={() => {
-                closeFile();
-                setCwd('');
-              }}
-            >
-              {slug.repo}
-            </button>
-            {(fileView ? fileView.path.split('/') : crumbs).map((part, i) => {
-              const parts = fileView
-                ? fileView.path.split('/')
-                : crumbs;
-              const path = parts.slice(0, i + 1).join('/');
-              const isLast = i === parts.length - 1;
-              if (fileView && isLast) {
                 return (
-                  <Typography key={path} component="span" className={classes.muted}>
+                  <button
+                    type="button"
+                    key={path}
+                    className={classes.crumb}
+                    onClick={() => {
+                      closeFile();
+                      openDir(path);
+                    }}
+                  >
                     {part}
-                  </Typography>
+                  </button>
                 );
-              }
-              return (
-                <button
-                  type="button"
-                  key={path}
-                  className={classes.crumb}
-                  onClick={() => {
-                    closeFile();
-                    setCwd(path);
-                  }}
-                >
-                  {part}
-                </button>
-              );
-            })}
-          </Breadcrumbs>
-        </Box>
-
-        {fileView ? (
-          <>
-            <Box className={classes.fileViewHeader}>
-              <Box>
-                <Typography variant="subtitle2">{fileView.name}</Typography>
-                <Typography className={classes.fileMeta}>
-                  {formatSize(fileView.size)} · {branch}
-                </Typography>
-              </Box>
-              <Box display="flex" style={{ gap: 8 }}>
-                <Button size="small" variant="outlined" onClick={closeFile}>
-                  Back
-                </Button>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<OpenInNewIcon />}
-                  href={
-                    fileView.html_url ||
+              })}
+            </Breadcrumbs>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<OpenInNewIcon />}
+              href={
+                fileView
+                  ? fileView.html_url ||
                     `${githubRoot}/blob/${branch}/${fileView.path}`
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  GitHub
+                  : cwd
+                  ? `${githubRoot}/tree/${branch}/${cwd}`
+                  : githubRoot
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open on GitHub
+            </Button>
+          </Box>
+
+          {fileView ? (
+            <>
+              <Box className={classes.fileViewHeader}>
+                <Box>
+                  <Typography variant="subtitle2">{fileView.name}</Typography>
+                  <Typography className={classes.muted}>
+                    {formatSize(fileView.size)} · {branch}
+                  </Typography>
+                </Box>
+                <Button size="small" variant="outlined" onClick={closeFile}>
+                  Back to folder
                 </Button>
               </Box>
-            </Box>
-            {fileLoading && (
-              <Box display="flex" justifyContent="center" p={4}>
-                <CircularProgress size={28} />
-              </Box>
-            )}
-            {fileError && (
-              <Box p={2}>
-                <WarningPanel title="Failed to load file" severity="error">
-                  {fileError}
-                </WarningPanel>
-              </Box>
-            )}
-            {!fileLoading && !fileError && fileText != null && (
-              <Box className={classes.codeWrap}>
-                <pre className={classes.lineNumbers}>
-                  {fileText
-                    .split('\n')
-                    .map((_, i) => i + 1)
-                    .join('\n')}
-                </pre>
-                <pre className={classes.code}>{fileText}</pre>
-              </Box>
-            )}
-          </>
-        ) : (
-          <>
-            {loading && (
-              <Box display="flex" justifyContent="center" p={4}>
-                <CircularProgress size={28} />
-              </Box>
-            )}
-
-            {error && (
-              <Box p={2}>
-                <WarningPanel title="Failed to load repository" severity="error">
-                  {error}
-                </WarningPanel>
-              </Box>
-            )}
-
-            {!loading && !error && (
-              <TableContainer>
-                <Table size="small">
-                  <TableHead className={classes.tableHead}>
-                    <TableRow>
-                      <TableCell className={classes.headCell}>Name</TableCell>
-                      <TableCell className={classes.headCell} align="right">
-                        Size
-                      </TableCell>
-                      <TableCell className={classes.headCell} align="right">
-                        Actions
-                      </TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {items.length === 0 && (
-                      <TableRow>
-                        <TableCell className={classes.cell} colSpan={3}>
-                          <Typography className={classes.muted}>
-                            This directory is empty.
-                          </Typography>
-                        </TableCell>
-                      </TableRow>
-                    )}
-                    {items.map(item => (
-                      <TableRow
-                        key={item.path}
-                        className={classes.row}
-                        hover
-                        onClick={() => {
-                          if (item.type === 'dir') {
-                            setCwd(item.path);
-                          } else {
-                            openFile(item);
-                          }
-                        }}
-                      >
-                        <TableCell className={classes.cell}>
-                          <Box className={classes.nameCell}>
-                            {item.type === 'dir' ? (
-                              <FolderIcon
-                                fontSize="small"
-                                className={classes.folderIcon}
-                              />
-                            ) : (
-                              <InsertDriveFileOutlinedIcon
-                                fontSize="small"
-                                className={classes.fileIcon}
-                              />
-                            )}
-                            <MuiLink
-                              component="button"
-                              className={classes.nameLink}
-                              underline="none"
-                            >
-                              {item.name}
-                            </MuiLink>
-                          </Box>
-                        </TableCell>
-                        <TableCell className={classes.cell} align="right">
-                          <span className={classes.muted}>
-                            {item.type === 'dir' ? '—' : formatSize(item.size)}
-                          </span>
-                        </TableCell>
-                        <TableCell className={classes.cell} align="right">
-                          <IconButton
-                            size="small"
-                            component="a"
-                            href={
-                              item.html_url ||
-                              (item.type === 'dir'
-                                ? `${githubRoot}/tree/${branch}/${item.path}`
-                                : `${githubRoot}/blob/${branch}/${item.path}`)
+              {fileLoading && (
+                <Box display="flex" justifyContent="center" p={4}>
+                  <CircularProgress size={28} />
+                </Box>
+              )}
+              {fileError && (
+                <Box p={2}>
+                  <WarningPanel title="Failed to load file" severity="error">
+                    {fileError}
+                  </WarningPanel>
+                </Box>
+              )}
+              {!fileLoading && !fileError && fileText != null && (
+                <Box className={classes.codeWrap}>
+                  <pre className={classes.lineNumbers}>
+                    {fileText
+                      .split('\n')
+                      .map((_, i) => i + 1)
+                      .join('\n')}
+                  </pre>
+                  <pre className={classes.code}>{fileText}</pre>
+                </Box>
+              )}
+            </>
+          ) : (
+            <>
+              {loading && (
+                <Box display="flex" justifyContent="center" p={4}>
+                  <CircularProgress size={28} />
+                </Box>
+              )}
+              {error && (
+                <Box p={2}>
+                  <WarningPanel
+                    title="Failed to load repository"
+                    severity="error"
+                  >
+                    {error}
+                  </WarningPanel>
+                </Box>
+              )}
+              {!loading && !error && (
+                <TableContainer>
+                  <Table size="small">
+                    <TableBody>
+                      {cwd !== '' && (
+                        <TableRow
+                          className={classes.row}
+                          hover
+                          onClick={() => {
+                            const parts = cwd.split('/');
+                            parts.pop();
+                            openDir(parts.join('/'));
+                          }}
+                        >
+                          <TableCell className={classes.cell}>
+                            <Box className={classes.nameCell}>
+                              <FolderIcon className={classes.folderIcon} />
+                              <span className={classes.parentRow}>..</span>
+                            </Box>
+                          </TableCell>
+                          <TableCell className={classes.cell} align="right">
+                            <span className={classes.muted}> </span>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {items.length === 0 && (
+                        <TableRow>
+                          <TableCell className={classes.cell} colSpan={2}>
+                            <Typography className={classes.muted}>
+                              This directory is empty.
+                            </Typography>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {items.map(item => (
+                        <TableRow
+                          key={item.path}
+                          className={classes.row}
+                          hover
+                          onClick={() => {
+                            if (item.type === 'dir') {
+                              openDir(item.path);
+                            } else {
+                              openFile(item.path, item.name);
                             }
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={e => e.stopPropagation()}
-                            title="View on GitHub"
-                          >
-                            <OpenInNewIcon fontSize="small" />
-                          </IconButton>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </>
-        )}
+                          }}
+                        >
+                          <TableCell className={classes.cell}>
+                            <Box className={classes.nameCell}>
+                              {item.type === 'dir' ? (
+                                <FolderIcon className={classes.folderIcon} />
+                              ) : (
+                                <InsertDriveFileOutlinedIcon
+                                  className={classes.fileIcon}
+                                />
+                              )}
+                              <MuiLink
+                                component="button"
+                                className={classes.nameLink}
+                                underline="none"
+                              >
+                                {item.name}
+                              </MuiLink>
+                            </Box>
+                          </TableCell>
+                          <TableCell className={classes.cell} align="right">
+                            <Box
+                              display="flex"
+                              alignItems="center"
+                              justifyContent="flex-end"
+                              style={{ gap: 8 }}
+                            >
+                              <span className={classes.muted}>
+                                {item.type === 'dir'
+                                  ? '—'
+                                  : formatSize(item.size)}
+                              </span>
+                              <IconButton
+                                size="small"
+                                component="a"
+                                href={
+                                  item.html_url ||
+                                  (item.type === 'dir'
+                                    ? `${githubRoot}/tree/${branch}/${item.path}`
+                                    : `${githubRoot}/blob/${branch}/${item.path}`)
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={e => e.stopPropagation()}
+                                title="View on GitHub"
+                              >
+                                <OpenInNewIcon fontSize="small" />
+                              </IconButton>
+                            </Box>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </>
+          )}
+        </Box>
       </Box>
     </Content>
   );
