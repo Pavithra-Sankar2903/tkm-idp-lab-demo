@@ -107,12 +107,20 @@ export const GithubRepoTreeContent = () => {
       setLoading(true);
       setError(null);
       try {
-        const base = await discoveryApi.getBaseUrl('proxy');
-        const url = `${base}/github/api/repos/${slug.owner}/${slug.repo}/git/trees/HEAD?recursive=1`;
+        // Same backend PAT path as GitHub Actions (not the /github/api proxy)
+        const base = await discoveryApi.getBaseUrl('nh44-scm');
+        const url = `${base}/repos/${slug.owner}/${slug.repo}/tree?ref=HEAD`;
         const res = await fetchApi.fetch(url);
         if (!res.ok) {
           const body = await res.text();
-          throw new Error(`GitHub API ${res.status}: ${body.slice(0, 200)}`);
+          let detail = body.slice(0, 240);
+          try {
+            const parsed = JSON.parse(body);
+            detail = parsed.detail || parsed.error || detail;
+          } catch {
+            /* keep raw slice */
+          }
+          throw new Error(`GitHub tree ${res.status}: ${detail}`);
         }
         const data = await res.json();
         if (cancelled) {
@@ -185,8 +193,9 @@ export const GithubRepoTreeContent = () => {
           <WarningPanel title="Failed to load GitHub tree" severity="error">
             {error}
             <Typography variant="body2" style={{ marginTop: 8 }}>
-              Ensure <code>GITHUB_TOKEN</code> is loaded and the{' '}
-              <code>/github/api</code> proxy is configured.
+              Uses the same <code>GITHUB_TOKEN</code> as GitHub Actions via{' '}
+              <code>/api/nh44-scm</code>. Restart yarn after{' '}
+              <code>source ./scripts/load-env.sh</code>.
             </Typography>
           </WarningPanel>
         )}
