@@ -1,0 +1,7 @@
+site_name: 'nh44-idp'
+site_description: 'NH44 Internal Developer Portal'
+nav:
+  - Home: index.md
+  - Integrations: integrations.md
+plugins:
+  - techdocs-core

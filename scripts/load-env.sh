@@ -70,6 +70,14 @@ export_from_json() {
     export JIRA_TOKEN="$jira_basic"
   fi
 
+  # Confluence collator uses the same Atlassian email + API token as Jira
+  if [[ -z "${JIRA_API_TOKEN:-}" ]]; then
+    export JIRA_API_TOKEN="$(json_get CONFLUENCE_TOKEN "$file")"
+  fi
+  if [[ -z "${JIRA_EMAIL:-}" ]]; then
+    export JIRA_EMAIL="$(json_get CONFLUENCE_EMAIL "$file")"
+  fi
+
   # Strip trailing slash from JFrog URL (avoids //artifactory 404)
   if [[ -n "${JFROG_URL:-}" ]]; then
     export JFROG_URL="${JFROG_URL%/}"
@@ -118,6 +126,16 @@ EOF
   echo "Wrote $out (mode 600, gitignored)"
 }
 
+# Ensure ARGOCD_URL has a non-empty placeholder so proxy/backend can start
+ensure_argocd_url() {
+  if [[ -z "${ARGOCD_URL:-}" ]]; then
+    echo "WARNING: ARGOCD_URL empty — Argo CD UI will warn until set" >&2
+    export ARGOCD_URL="https://argocd.invalid"
+  else
+    export ARGOCD_URL="${ARGOCD_URL%/}"
+  fi
+}
+
 MODE="${1:-}"
 ARG="${2:-}"
 
@@ -141,6 +159,7 @@ else
   return 1 2>/dev/null || exit 1
 fi
 
+ensure_argocd_url
 write_dotenv
 
 echo "Env loaded (lengths only):"

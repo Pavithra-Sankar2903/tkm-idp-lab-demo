@@ -44,6 +44,12 @@ backend.add(import('@backstage/plugin-search-backend'));
 backend.add(import('@backstage/plugin-search-backend-module-pg'));
 backend.add(import('@backstage/plugin-search-backend-module-catalog'));
 backend.add(import('@backstage/plugin-search-backend-module-techdocs'));
+// Confluence Cloud → Backstage Search (needs JIRA_EMAIL + JIRA_API_TOKEN)
+backend.add(
+  import(
+    '@backstage-community/plugin-search-backend-module-confluence-collator'
+  ),
+);
 
 // kubernetes plugin
 backend.add(import('@backstage/plugin-kubernetes-backend'));

@@ -1,0 +1,11 @@
+# Integrations
+
+| Plugin | Entity tab / feature | Required secrets |
+|--------|----------------------|------------------|
+| GitHub + Actions | View Source, CI tab | `GITHUB_TOKEN` |
+| Jira | Jira tab | `JIRA_EMAIL`, `JIRA_API_TOKEN` |
+| Confluence | Search (Confluence results) | same Atlassian token |
+| JFrog | JFrog Artifactory tab | `JFROG_URL`, `JFROG_TOKEN` |
+| Argo CD | Argo CD tab | `ARGOCD_URL`, `ARGOCD_TOKEN` |
+| TechDocs | Docs / View TechDocs | local builder |
+| Microsoft Entra | Sign-in | `AZURE_*`, `AUTH_SESSION_SECRET` |

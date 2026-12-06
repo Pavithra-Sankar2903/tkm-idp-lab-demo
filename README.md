@@ -51,11 +51,13 @@ Open **`http://3.7.151.198/`** (nginx, no `:3000`) → Guest → Catalog → **n
 | Plugin | Config | UI wiring |
 |--------|--------|-----------|
 | GitHub catalog / SCM | `integrations.github` + `catalog.providers.github` | View Source via annotations |
-| JFrog Artifactory | `proxy` + `jfrogArtifactory` | `App.tsx` registers plugin |
-| Jira | `proxy` + `jira` | Roadie package via install script |
-| GitHub Actions | package installed | cards **disabled** until chunks stable |
-| TechDocs | `techdocs` | built-in |
-| Guest auth | `auth.providers.guest` | Entra commented for later |
+| JFrog Artifactory | `proxy` + `jfrogArtifactory` | Entity **JFrog** tab |
+| Jira | `proxy` + `jira` | Entity **Jira** tab + overview card |
+| Confluence | `confluence` + search collator | **Search** Confluence results |
+| GitHub Actions | package + ScmAuth | Entity **CI** tab (Overview cards off) |
+| Argo CD | `argocd` + backend | Entity **Argo CD** tab |
+| TechDocs | `techdocs` + `docs/` | View TechDocs |
+| Guest + Entra | `auth.providers` | Guest + Microsoft sign-in |
 
 ## Secrets JSON shape
 

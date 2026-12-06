@@ -4,6 +4,7 @@ import jfrogArtifactoryPlugin from '@backstage-community/plugin-jfrog-artifactor
 import jiraPlugin from '@roadiehq/backstage-plugin-jira/alpha';
 import githubActionsPlugin from '@backstage-community/plugin-github-actions/alpha';
 import argoCdPlugin from '@roadiehq/backstage-plugin-argo-cd/alpha';
+import confluencePlugin from '@backstage-community/plugin-confluence/alpha';
 import { navModule } from './modules/nav';
 import { homeModule } from './modules/home';
 import { scmAuthModule } from './modules/scmAuth';
@@ -22,5 +23,7 @@ export default createApp({
     argoCdPlugin,
     // Override blank ArgoCdPage (null when API returns []) with warning + cards
     argoCdFixModule,
+    // Confluence results in Search (indexed by backend collator)
+    confluencePlugin,
   ],
 });

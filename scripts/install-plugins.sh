@@ -10,16 +10,17 @@ echo "==> Frontend plugins"
 yarn workspace app add \
   @backstage-community/plugin-jfrog-artifactory \
   @backstage-community/plugin-github-actions \
+  @backstage-community/plugin-confluence \
   @roadiehq/backstage-plugin-jira \
   @roadiehq/backstage-plugin-argo-cd
 
 echo "==> Backend modules"
 yarn workspace backend add \
   @backstage/plugin-catalog-backend-module-github \
-  @roadiehq/backstage-plugin-argo-cd-backend
+  @backstage/plugin-auth-backend-module-microsoft-provider \
+  @roadiehq/backstage-plugin-argo-cd-backend \
+  @backstage-community/plugin-search-backend-module-confluence-collator
 
-# Optional Entra (commented until you enable microsoft auth in app-config)
-# yarn workspace backend add @backstage/plugin-auth-backend-module-microsoft-provider
-
-echo "==> Done. App.tsx already registers JFrog; backend already loads GitHub catalog module."
+echo "==> Done."
 echo "    Next: source ./scripts/load-env.sh && yarn start"
+echo "    Entity tabs: GitHub Actions, Jira, JFrog, Argo CD; Search includes Confluence."

@@ -7,13 +7,16 @@ app:
     port: 3000
   packages: all
   extensions:
-    # GitHub Actions: keep CI tab; hide Overview cards (avoids ChunkLoadError on Overview)
+    # GitHub Actions: CI tab on; Overview cards off (ChunkLoadError on yarn start)
     - entity-content:github-actions: true
     - entity-card:github-actions/latest-workflow-run: false
     - entity-card:github-actions/latest-branch-workflow-runs: false
     - entity-card:github-actions/recent-workflow-runs: false
-    # Jira: enable dedicated entity tab
+    # Jira tab + Overview card
     - entity-content:jira: true
+    - entity-card:jira/overview: true
+    # JFrog Artifactory tab
+    - entity-content:jfrog-artifactory/jfrog-artifactory: true
     # Argo CD: entity tab (needs argocd/app-name annotation)
     - entity-content:argocd/ArgoCdPage: true
     - page:catalog:
@@ -109,6 +112,17 @@ jira:
   product: cloud
   apiVersion: '3'
   siteUrl: https://toyotakirloskar.atlassian.net
+
+# Confluence Cloud search (reuses Atlassian email + API token from load-env)
+confluence:
+  baseUrl: https://toyotakirloskar.atlassian.net/wiki
+  auth:
+    type: basic
+    email: ${JIRA_EMAIL}
+    token: ${JIRA_API_TOKEN}
+  # Limit indexing; override with real space keys when known
+  spaces: []
+  query: 'type = page'
 
 jfrogArtifactory:
   proxyPath: /jfrog-artifactory/api
