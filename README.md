@@ -57,6 +57,7 @@ Open **`http://3.7.151.198/`** (nginx, no `:3000`) → Guest → Catalog → **n
 | GitHub Actions | package + ScmAuth | Entity **CI** tab (Overview cards off) |
 | Argo CD | `argocd` + backend | Entity **Argo CD** tab |
 | TechDocs | `techdocs` + `docs/` | View TechDocs |
+| CodeQL / Security Insights | entity tab + `.github/workflows/codeql.yml` | Entity **CodeQL** tab (alerts); workflow on push/schedule — no PR gate |
 | Guest + Entra | `auth.providers` | Guest + Microsoft sign-in |
 
 ## Secrets JSON shape

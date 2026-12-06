@@ -12,7 +12,8 @@ yarn workspace app add \
   @backstage-community/plugin-github-actions \
   @backstage-community/plugin-confluence \
   @roadiehq/backstage-plugin-jira \
-  @roadiehq/backstage-plugin-argo-cd
+  @roadiehq/backstage-plugin-argo-cd \
+  @roadiehq/backstage-plugin-security-insights
 
 echo "==> Backend modules"
 yarn workspace backend add \
@@ -23,4 +24,4 @@ yarn workspace backend add \
 
 echo "==> Done."
 echo "    Next: source ./scripts/load-env.sh && yarn start"
-echo "    Entity tabs: GitHub Actions, Jira, JFrog, Argo CD; Search includes Confluence."
+echo "    Entity tabs: GitHub Actions, Jira, JFrog, Argo CD, CodeQL; Search includes Confluence."

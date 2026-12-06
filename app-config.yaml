@@ -21,6 +21,8 @@ app:
     - entity-content:argocd/ArgoCdPage: true
     # GitHub folder tree browser (needs github.com/project-slug)
     - entity-content:app/github-repo-tree: true
+    # CodeQL / GitHub code scanning (needs project-slug + token with security_events)
+    - entity-content:app/security-insights: true
     - page:catalog:
         config:
           path: /
@@ -127,14 +129,13 @@ jira:
   siteUrl: https://toyotakirloskar.atlassian.net
 
 # Confluence Cloud → Backstage Search (same Atlassian email + API token as Jira)
-# After verify-integrations.sh prints space keys, set e.g. spaces: ['NH44', 'ENG']
 confluence:
   baseUrl: https://toyotakirloskar.atlassian.net/wiki
   auth:
     type: basic
     email: ${JIRA_EMAIL}
     token: ${JIRA_API_TOKEN}
-  spaces: []
+  spaces: ['NH44']
   query: 'type = page'
   maxRequestsPerSecond: 5
 

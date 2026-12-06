@@ -10,6 +10,7 @@ import { homeModule } from './modules/home';
 import { scmAuthModule } from './modules/scmAuth';
 import { argoCdFixModule } from './modules/argocd';
 import { githubRepoTreeModule } from './modules/githubRepoTree';
+import { securityInsightsModule } from './modules/securityInsights';
 
 export default createApp({
   features: [
@@ -28,6 +29,8 @@ export default createApp({
     confluencePlugin,
     // Browse GitHub folder structure on the entity
     githubRepoTreeModule,
+    // CodeQL / GitHub code scanning alerts
+    securityInsightsModule,
   ],
 });
 
