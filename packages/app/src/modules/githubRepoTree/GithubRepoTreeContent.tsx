@@ -48,6 +48,8 @@ type TreeNode = {
   name: string;
   path: string;
   type: 'file' | 'dir';
+  sha?: string;
+  size?: number;
   children: TreeNode[];
 };
 
@@ -334,7 +336,8 @@ function buildTree(entries: TreeEntry[]): TreeNode[] {
   const sorted = [...entries].sort((a, b) => a.path.localeCompare(b.path));
   for (const entry of sorted) {
     if (entry.type === 'tree') {
-      ensureDir(entry.path);
+      const dir = ensureDir(entry.path);
+      dir.sha = entry.sha;
       continue;
     }
     if (entry.type !== 'blob') {
@@ -347,6 +350,8 @@ function buildTree(entries: TreeEntry[]): TreeNode[] {
       name,
       path: entry.path,
       type: 'file',
+      sha: entry.sha,
+      size: entry.size,
       children: [],
     };
     map.set(entry.path, node);
@@ -410,7 +415,7 @@ type SidebarTreeProps = {
   selectedPath: string;
   onToggle: (path: string) => void;
   onOpenDir: (path: string) => void;
-  onOpenFile: (path: string, name: string) => void;
+  onOpenFile: (node: TreeNode) => void;
   classes: ReturnType<typeof useStyles>;
 };
 
@@ -442,7 +447,7 @@ const SidebarTree = ({
                 onToggle(node.path);
                 onOpenDir(node.path);
               } else {
-                onOpenFile(node.path, node.name);
+                onOpenFile(node);
               }
             }}
             title={node.path}
@@ -495,13 +500,14 @@ export const GithubRepoTreeContent = () => {
   const [branch, setBranch] = useState('main');
   const [branches, setBranches] = useState<string[]>([]);
   const [treeRoots, setTreeRoots] = useState<TreeNode[]>([]);
+  const [treeByPath, setTreeByPath] = useState<Map<string, TreeNode>>(
+    () => new Map(),
+  );
   const [treeLoading, setTreeLoading] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [cwd, setCwd] = useState('');
   const [centerActive, setCenterActive] = useState(false);
   const [items, setItems] = useState<ContentItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [fileView, setFileView] = useState<ContentItem | null>(null);
   const [fileText, setFileText] = useState<string | null>(null);
   const [fileLoading, setFileLoading] = useState(false);
@@ -524,13 +530,46 @@ export const GithubRepoTreeContent = () => {
           const parsed = JSON.parse(body);
           detail = parsed.detail || parsed.error || detail;
         } catch {
-          /* ignore */
+          if (/zscaler/i.test(body) || body.trim().startsWith('<!')) {
+            detail =
+              'Blocked by network proxy (Zscaler) for this GitHub path';
+          }
         }
         throw new Error(`${res.status}: ${detail}`);
       }
       return JSON.parse(body);
     },
     [discoveryApi, fetchApi],
+  );
+
+  const indexTree = useCallback((nodes: TreeNode[]) => {
+    const map = new Map<string, TreeNode>();
+    const walk = (list: TreeNode[]) => {
+      for (const n of list) {
+        map.set(n.path, n);
+        if (n.children.length) {
+          walk(n.children);
+        }
+      }
+    };
+    walk(nodes);
+    return map;
+  }, []);
+
+  const listDirFromTree = useCallback(
+    (dirPath: string): ContentItem[] => {
+      const children = dirPath
+        ? treeByPath.get(dirPath)?.children || []
+        : treeRoots;
+      return children.map(n => ({
+        name: n.name,
+        path: n.path,
+        type: n.type === 'dir' ? 'dir' : 'file',
+        size: n.size,
+        sha: n.sha || '',
+      }));
+    },
+    [treeByPath, treeRoots],
   );
 
   // Load branches + default branch
@@ -584,7 +623,9 @@ export const GithubRepoTreeContent = () => {
           return;
         }
         const entries: TreeEntry[] = data.tree || [];
-        setTreeRoots(buildTree(entries));
+        const roots = buildTree(entries);
+        setTreeRoots(roots);
+        setTreeByPath(indexTree(roots));
         setExpanded(new Set());
         setCenterActive(false);
         setCwd('');
@@ -595,6 +636,7 @@ export const GithubRepoTreeContent = () => {
       } catch {
         if (!cancelled) {
           setTreeRoots([]);
+          setTreeByPath(new Map());
         }
       } finally {
         if (!cancelled) {
@@ -606,55 +648,15 @@ export const GithubRepoTreeContent = () => {
     return () => {
       cancelled = true;
     };
-  }, [slug, branch, scmFetch]);
+  }, [slug, branch, scmFetch, indexTree]);
 
-  // Load folder listing for main panel (only after user picks a folder)
+  // Folder listing from cached tree (avoids contents API / Zscaler .git* blocks)
   useEffect(() => {
-    let cancelled = false;
-    async function loadContents() {
-      if (!slug || fileView || !centerActive) {
-        return;
-      }
-      setLoading(true);
-      setError(null);
-      try {
-        const q = new URLSearchParams({
-          ref: branch,
-          path: cwd,
-        });
-        const data = await scmFetch(
-          `/repos/${slug.owner}/${slug.repo}/contents?${q.toString()}`,
-        );
-        if (cancelled) {
-          return;
-        }
-        if (!Array.isArray(data)) {
-          setItems(data.type === 'file' ? [data] : []);
-          return;
-        }
-        const sorted = [...data].sort((a: ContentItem, b: ContentItem) => {
-          if (a.type !== b.type) {
-            return a.type === 'dir' ? -1 : 1;
-          }
-          return a.name.localeCompare(b.name);
-        });
-        setItems(sorted);
-      } catch (e: any) {
-        if (!cancelled) {
-          setError(e?.message || String(e));
-          setItems([]);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+    if (fileView || !centerActive) {
+      return;
     }
-    loadContents();
-    return () => {
-      cancelled = true;
-    };
-  }, [slug, branch, cwd, fileView, centerActive, scmFetch]);
+    setItems(listDirFromTree(cwd));
+  }, [cwd, fileView, centerActive, listDirFromTree]);
 
   const openDir = (path: string) => {
     setFileView(null);
@@ -662,6 +664,7 @@ export const GithubRepoTreeContent = () => {
     setFileError(null);
     setCenterActive(true);
     setCwd(path);
+    setItems(listDirFromTree(path));
     // Expand ancestors
     setExpanded(prev => {
       const next = new Set(prev);
@@ -676,10 +679,25 @@ export const GithubRepoTreeContent = () => {
     });
   };
 
-  const openFile = async (path: string, name: string) => {
+  const openFile = async (nodeOrPath: TreeNode | string, maybeName?: string) => {
     if (!slug) {
       return;
     }
+    const path =
+      typeof nodeOrPath === 'string' ? nodeOrPath : nodeOrPath.path;
+    const name =
+      typeof nodeOrPath === 'string'
+        ? maybeName || path.split('/').pop() || path
+        : nodeOrPath.name;
+    const sha =
+      typeof nodeOrPath === 'string'
+        ? treeByPath.get(path)?.sha
+        : nodeOrPath.sha;
+    const size =
+      typeof nodeOrPath === 'string'
+        ? treeByPath.get(path)?.size
+        : nodeOrPath.size;
+
     const parent = path.includes('/')
       ? path.slice(0, path.lastIndexOf('/'))
       : '';
@@ -700,25 +718,21 @@ export const GithubRepoTreeContent = () => {
       name,
       path,
       type: 'file',
-      sha: '',
+      size,
+      sha: sha || '',
+      html_url: `${githubRoot}/blob/${branch}/${path}`,
     });
     setFileLoading(true);
     setFileText(null);
     setFileError(null);
     try {
-      const q = new URLSearchParams({ ref: branch, path });
+      if (!sha) {
+        throw new Error('Missing blob sha for this file');
+      }
+      // Blob-by-sha avoids Zscaler blocking URLs that contain ".github" / ".git"
       const data = await scmFetch(
-        `/repos/${slug.owner}/${slug.repo}/contents?${q.toString()}`,
+        `/repos/${slug.owner}/${slug.repo}/blobs/${sha}`,
       );
-      setFileView({
-        name: data.name || name,
-        path: data.path || path,
-        type: 'file',
-        size: data.size,
-        sha: data.sha || '',
-        html_url: data.html_url,
-        download_url: data.download_url,
-      });
       setFileText(decodeFileContent(data));
     } catch (e: any) {
       setFileError(e?.message || String(e));
@@ -919,124 +933,104 @@ export const GithubRepoTreeContent = () => {
               )}
             </>
           ) : (
-            <>
-              {loading && (
-                <Box display="flex" justifyContent="center" p={4}>
-                  <CircularProgress size={28} />
-                </Box>
-              )}
-              {error && (
-                <Box p={2}>
-                  <WarningPanel
-                    title="Failed to load repository"
-                    severity="error"
-                  >
-                    {error}
-                  </WarningPanel>
-                </Box>
-              )}
-              {!loading && !error && (
-                <TableContainer>
-                  <Table size="small">
-                    <TableBody>
-                      {cwd !== '' && (
-                        <TableRow
-                          className={classes.row}
-                          hover
-                          onClick={() => {
-                            const parts = cwd.split('/');
-                            parts.pop();
-                            openDir(parts.join('/'));
-                          }}
+            <TableContainer>
+              <Table size="small">
+                <TableBody>
+                  {cwd !== '' && (
+                    <TableRow
+                      className={classes.row}
+                      hover
+                      onClick={() => {
+                        const parts = cwd.split('/');
+                        parts.pop();
+                        openDir(parts.join('/'));
+                      }}
+                    >
+                      <TableCell className={classes.cell}>
+                        <Box className={classes.nameCell}>
+                          <FolderIcon className={classes.folderIcon} />
+                          <span className={classes.parentRow}>..</span>
+                        </Box>
+                      </TableCell>
+                      <TableCell className={classes.cell} align="right">
+                        <span className={classes.muted}> </span>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {items.length === 0 && (
+                    <TableRow>
+                      <TableCell className={classes.cell} colSpan={2}>
+                        <Typography className={classes.muted}>
+                          This directory is empty.
+                        </Typography>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {items.map(item => (
+                    <TableRow
+                      key={item.path}
+                      className={classes.row}
+                      hover
+                      onClick={() => {
+                        if (item.type === 'dir') {
+                          openDir(item.path);
+                        } else {
+                          openFile(item.path, item.name);
+                        }
+                      }}
+                    >
+                      <TableCell className={classes.cell}>
+                        <Box className={classes.nameCell}>
+                          {item.type === 'dir' ? (
+                            <FolderIcon className={classes.folderIcon} />
+                          ) : (
+                            <InsertDriveFileOutlinedIcon
+                              className={classes.fileIcon}
+                            />
+                          )}
+                          <MuiLink
+                            component="button"
+                            className={classes.nameLink}
+                            underline="none"
+                          >
+                            {item.name}
+                          </MuiLink>
+                        </Box>
+                      </TableCell>
+                      <TableCell className={classes.cell} align="right">
+                        <Box
+                          display="flex"
+                          alignItems="center"
+                          justifyContent="flex-end"
+                          style={{ gap: 8 }}
                         >
-                          <TableCell className={classes.cell}>
-                            <Box className={classes.nameCell}>
-                              <FolderIcon className={classes.folderIcon} />
-                              <span className={classes.parentRow}>..</span>
-                            </Box>
-                          </TableCell>
-                          <TableCell className={classes.cell} align="right">
-                            <span className={classes.muted}> </span>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {items.length === 0 && (
-                        <TableRow>
-                          <TableCell className={classes.cell} colSpan={2}>
-                            <Typography className={classes.muted}>
-                              This directory is empty.
-                            </Typography>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                      {items.map(item => (
-                        <TableRow
-                          key={item.path}
-                          className={classes.row}
-                          hover
-                          onClick={() => {
-                            if (item.type === 'dir') {
-                              openDir(item.path);
-                            } else {
-                              openFile(item.path, item.name);
+                          <span className={classes.muted}>
+                            {item.type === 'dir'
+                              ? '—'
+                              : formatSize(item.size)}
+                          </span>
+                          <IconButton
+                            size="small"
+                            component="a"
+                            href={
+                              item.type === 'dir'
+                                ? `${githubRoot}/tree/${branch}/${item.path}`
+                                : `${githubRoot}/blob/${branch}/${item.path}`
                             }
-                          }}
-                        >
-                          <TableCell className={classes.cell}>
-                            <Box className={classes.nameCell}>
-                              {item.type === 'dir' ? (
-                                <FolderIcon className={classes.folderIcon} />
-                              ) : (
-                                <InsertDriveFileOutlinedIcon
-                                  className={classes.fileIcon}
-                                />
-                              )}
-                              <MuiLink
-                                component="button"
-                                className={classes.nameLink}
-                                underline="none"
-                              >
-                                {item.name}
-                              </MuiLink>
-                            </Box>
-                          </TableCell>
-                          <TableCell className={classes.cell} align="right">
-                            <Box
-                              display="flex"
-                              alignItems="center"
-                              justifyContent="flex-end"
-                              style={{ gap: 8 }}
-                            >
-                              <span className={classes.muted}>
-                                {item.type === 'dir'
-                                  ? '—'
-                                  : formatSize(item.size)}
-                              </span>
-                              <IconButton
-                                size="small"
-                                component="a"
-                                href={
-                                  item.html_url ||
-                                  (item.type === 'dir'
-                                    ? `${githubRoot}/tree/${branch}/${item.path}`
-                                    : `${githubRoot}/blob/${branch}/${item.path}`)
-                                }
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={e => e.stopPropagation()}
-                                title="View on GitHub"
-                              >
-                                <OpenInNewIcon fontSize="small" />
-                              </IconButton>
-                            </Box>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </>
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={e => e.stopPropagation()}
+                            title="View on GitHub"
+                          >
+                            <OpenInNewIcon fontSize="small" />
+                          </IconButton>
+                        </Box>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
         </Box>
       </Box>

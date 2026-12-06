@@ -39,6 +39,18 @@ export const nh44ScmPlugin = createBackendPlugin({
           return token.trim();
         };
 
+        const sanitizeGithubDetail = (text: string) => {
+          const trimmed = text.trim();
+          if (
+            trimmed.startsWith('<!') ||
+            /zscaler/i.test(trimmed) ||
+            /<html[\s>]/i.test(trimmed)
+          ) {
+            return 'Blocked by network proxy (Zscaler). Use tree/blob APIs instead of path-based contents for .git* folders.';
+          }
+          return trimmed.slice(0, 500);
+        };
+
         const githubFetch = async (apiPath: string, token: string) => {
           const url = apiPath.startsWith('http')
             ? apiPath
@@ -170,7 +182,7 @@ export const nh44ScmPlugin = createBackendPlugin({
               );
               res.status(ghRes.status).json({
                 error: `GitHub API ${ghRes.status}`,
-                detail: text.slice(0, 500),
+                detail: sanitizeGithubDetail(text),
               });
               return;
             }
@@ -202,7 +214,45 @@ export const nh44ScmPlugin = createBackendPlugin({
             if (!ghRes.ok) {
               res.status(ghRes.status).json({
                 error: `GitHub API ${ghRes.status}`,
-                detail: text.slice(0, 500),
+                detail: sanitizeGithubDetail(text),
+              });
+              return;
+            }
+            res.type('application/json').send(text);
+          } catch (err: any) {
+            res.status(502).json({
+              error: 'Failed to reach GitHub API',
+              detail: err?.message || String(err),
+            });
+          }
+        });
+
+        // File content by blob SHA — avoids Zscaler blocking URLs with ".git*" paths
+        router.get('/repos/:owner/:repo/blobs/:sha', async (req, res) => {
+          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          const token = resolveGithubToken();
+          if (!token) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return;
+          }
+          const { owner, repo, sha } = req.params;
+          if (!/^[0-9a-f]{7,64}$/i.test(sha)) {
+            res.status(400).json({ error: 'Invalid blob sha' });
+            return;
+          }
+          const url = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+            repo,
+          )}/git/blobs/${encodeURIComponent(sha)}`;
+          try {
+            const ghRes = await githubFetch(url, token);
+            const text = await ghRes.text();
+            if (!ghRes.ok) {
+              logger.warn(
+                `GitHub blob ${owner}/${repo}/${sha}: ${ghRes.status}`,
+              );
+              res.status(ghRes.status).json({
+                error: `GitHub API ${ghRes.status}`,
+                detail: sanitizeGithubDetail(text),
               });
               return;
             }
@@ -217,7 +267,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         httpRouter.use(router);
         logger.info(
-          'NH44 SCM ready: credentials, repo, contents, tree endpoints',
+          'NH44 SCM ready: credentials, repo, contents, tree, blobs endpoints',
         );
       },
     });
