@@ -46,6 +46,23 @@ else
   echo "SKIP Jira (JIRA_TOKEN empty)"
 fi
 
+# Confluence Cloud uses the same Atlassian Basic auth as Jira
+if [[ -n "${JIRA_TOKEN:-}" ]]; then
+  code=$(curl -s -o /dev/null -w "%{http_code}" \
+    -H "Authorization: Basic $JIRA_TOKEN" \
+    -H "Accept: application/json" \
+    "https://toyotakirloskar.atlassian.net/wiki/rest/api/space?limit=5")
+  check "Confluence /space" "$code" "200"
+  if [[ "$code" == "200" ]]; then
+    echo "     Tip: copy space keys into app-config.yaml → confluence.spaces"
+    curl -s -H "Authorization: Basic $JIRA_TOKEN" -H "Accept: application/json" \
+      "https://toyotakirloskar.atlassian.net/wiki/rest/api/space?limit=10" \
+      | python3 -c 'import sys,json; d=json.load(sys.stdin); print("     spaces:", ", ".join(r["key"] for r in d.get("results",[])))' 2>/dev/null || true
+  fi
+else
+  echo "SKIP Confluence (needs JIRA_TOKEN / Atlassian email+API token)"
+fi
+
 echo
 echo "==> Backstage backend (if running on :7007)"
 code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:7007/api/catalog/entities || true)

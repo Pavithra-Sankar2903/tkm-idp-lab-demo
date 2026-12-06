@@ -113,16 +113,25 @@ jira:
   apiVersion: '3'
   siteUrl: https://toyotakirloskar.atlassian.net
 
-# Confluence Cloud search (reuses Atlassian email + API token from load-env)
+# Confluence Cloud → Backstage Search (same Atlassian email + API token as Jira)
+# After verify-integrations.sh prints space keys, set e.g. spaces: ['NH44', 'ENG']
 confluence:
   baseUrl: https://toyotakirloskar.atlassian.net/wiki
   auth:
     type: basic
     email: ${JIRA_EMAIL}
     token: ${JIRA_API_TOKEN}
-  # Limit indexing; override with real space keys when known
   spaces: []
   query: 'type = page'
+  maxRequestsPerSecond: 5
+
+search:
+  collators:
+    confluence:
+      schedule:
+        frequency: { minutes: 60 }
+        timeout: { minutes: 15 }
+        initialDelay: { seconds: 30 }
 
 jfrogArtifactory:
   proxyPath: /jfrog-artifactory/api
