@@ -9,6 +9,7 @@ import { navModule } from './modules/nav';
 import { homeModule } from './modules/home';
 import { scmAuthModule } from './modules/scmAuth';
 import { argoCdFixModule } from './modules/argocd';
+import { githubRepoTreeModule } from './modules/githubRepoTree';
 
 export default createApp({
   features: [
@@ -25,5 +26,8 @@ export default createApp({
     argoCdFixModule,
     // Confluence results in Search (indexed by backend collator)
     confluencePlugin,
+    // Browse GitHub folder structure on the entity
+    githubRepoTreeModule,
   ],
 });
+

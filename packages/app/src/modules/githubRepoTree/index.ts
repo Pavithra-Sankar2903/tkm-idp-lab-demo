@@ -1,0 +1,1 @@
+export { githubRepoTreeModule } from './githubRepoTreeModule';

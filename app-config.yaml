@@ -19,6 +19,8 @@ app:
     - entity-content:jfrog-artifactory/jfrog-artifactory: true
     # Argo CD: entity tab (needs argocd/app-name annotation)
     - entity-content:argocd/ArgoCdPage: true
+    # GitHub folder tree browser (needs github.com/project-slug)
+    - entity-content:app/github-repo-tree: true
     - page:catalog:
         config:
           path: /
@@ -105,6 +107,17 @@ proxy:
       secure: true
       allowedMethods: [GET]
       allowedHeaders: [Authorization]
+      credentials: dangerously-allow-unauthenticated
+    # GitHub API for Repository folder tree tab
+    '/github/api':
+      target: https://api.github.com
+      headers:
+        Authorization: Bearer ${GITHUB_TOKEN}
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: '2022-11-28'
+        User-Agent: 'NH44-Backstage-IDP'
+      allowedMethods: [GET]
+      allowedHeaders: [Authorization, Accept, X-GitHub-Api-Version, User-Agent]
       credentials: dangerously-allow-unauthenticated
 
 jira:
