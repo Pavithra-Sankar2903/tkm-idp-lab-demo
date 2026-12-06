@@ -7,8 +7,11 @@ app:
     port: 3000
   packages: all
   extensions:
-    # GitHub Actions: entity tab + cards (localhost / yarn start)
+    # GitHub Actions: keep CI tab; hide Overview cards (avoids ChunkLoadError on Overview)
     - entity-content:github-actions: true
+    - entity-card:github-actions/latest-workflow-run: false
+    - entity-card:github-actions/latest-branch-workflow-runs: false
+    - entity-card:github-actions/recent-workflow-runs: false
     # Jira: enable dedicated entity tab
     - entity-content:jira: true
     # Argo CD: entity tab (needs argocd/app-name annotation)
