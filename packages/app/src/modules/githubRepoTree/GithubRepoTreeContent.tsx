@@ -263,6 +263,22 @@ const useStyles = makeStyles(theme => {
       textAlign: 'center',
       color: muted,
     },
+    placeholder: {
+      flex: 1,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexDirection: 'column',
+      gap: theme.spacing(1),
+      color: muted,
+      padding: theme.spacing(4),
+      backgroundColor: '#ffffff',
+    },
+    placeholderTitle: {
+      fontSize: '0.95rem',
+      fontWeight: 600,
+      color: '#656d76',
+    },
   };
 });
 
@@ -482,6 +498,7 @@ export const GithubRepoTreeContent = () => {
   const [treeLoading, setTreeLoading] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [cwd, setCwd] = useState('');
+  const [centerActive, setCenterActive] = useState(false);
   const [items, setItems] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -569,6 +586,12 @@ export const GithubRepoTreeContent = () => {
         const entries: TreeEntry[] = data.tree || [];
         setTreeRoots(buildTree(entries));
         setExpanded(new Set());
+        setCenterActive(false);
+        setCwd('');
+        setFileView(null);
+        setFileText(null);
+        setFileError(null);
+        setItems([]);
       } catch {
         if (!cancelled) {
           setTreeRoots([]);
@@ -585,11 +608,11 @@ export const GithubRepoTreeContent = () => {
     };
   }, [slug, branch, scmFetch]);
 
-  // Load folder listing for main panel
+  // Load folder listing for main panel (only after user picks a folder)
   useEffect(() => {
     let cancelled = false;
     async function loadContents() {
-      if (!slug || fileView) {
+      if (!slug || fileView || !centerActive) {
         return;
       }
       setLoading(true);
@@ -631,12 +654,13 @@ export const GithubRepoTreeContent = () => {
     return () => {
       cancelled = true;
     };
-  }, [slug, branch, cwd, fileView, scmFetch]);
+  }, [slug, branch, cwd, fileView, centerActive, scmFetch]);
 
   const openDir = (path: string) => {
     setFileView(null);
     setFileText(null);
     setFileError(null);
+    setCenterActive(true);
     setCwd(path);
     // Expand ancestors
     setExpanded(prev => {
@@ -659,6 +683,7 @@ export const GithubRepoTreeContent = () => {
     const parent = path.includes('/')
       ? path.slice(0, path.lastIndexOf('/'))
       : '';
+    setCenterActive(true);
     setCwd(parent);
     setExpanded(prev => {
       const next = new Set(prev);
@@ -749,6 +774,8 @@ export const GithubRepoTreeContent = () => {
                 onChange={e => {
                   setBranch(String(e.target.value));
                   setCwd('');
+                  setCenterActive(false);
+                  setItems([]);
                   closeFile();
                 }}
                 displayEmpty
@@ -792,35 +819,38 @@ export const GithubRepoTreeContent = () => {
                 className={classes.crumb}
                 onClick={() => {
                   closeFile();
-                  openDir('');
+                  setCenterActive(false);
+                  setCwd('');
+                  setItems([]);
                 }}
               >
                 {slug.repo}
               </button>
-              {crumbs.map((part, i) => {
-                const path = crumbs.slice(0, i + 1).join('/');
-                const isLast = i === crumbs.length - 1;
-                if (isLast && fileView) {
+              {centerActive &&
+                crumbs.map((part, i) => {
+                  const path = crumbs.slice(0, i + 1).join('/');
+                  const isLast = i === crumbs.length - 1;
+                  if (isLast && fileView) {
+                    return (
+                      <span key={path} className={classes.crumbCurrent}>
+                        {part}
+                      </span>
+                    );
+                  }
                   return (
-                    <span key={path} className={classes.crumbCurrent}>
+                    <button
+                      type="button"
+                      key={path}
+                      className={classes.crumb}
+                      onClick={() => {
+                        closeFile();
+                        openDir(path);
+                      }}
+                    >
                       {part}
-                    </span>
+                    </button>
                   );
-                }
-                return (
-                  <button
-                    type="button"
-                    key={path}
-                    className={classes.crumb}
-                    onClick={() => {
-                      closeFile();
-                      openDir(path);
-                    }}
-                  >
-                    {part}
-                  </button>
-                );
-              })}
+                })}
             </Breadcrumbs>
             <Button
               size="small"
@@ -841,7 +871,17 @@ export const GithubRepoTreeContent = () => {
             </Button>
           </Box>
 
-          {fileView ? (
+          {!centerActive && !fileView ? (
+            <Box className={classes.placeholder}>
+              <FolderOpenIcon style={{ fontSize: 40, color: '#d0d7de' }} />
+              <Typography className={classes.placeholderTitle}>
+                Select a folder or file
+              </Typography>
+              <Typography className={classes.muted}>
+                Click an item in the tree to view it here
+              </Typography>
+            </Box>
+          ) : fileView ? (
             <>
               <Box className={classes.fileViewHeader}>
                 <Box>
