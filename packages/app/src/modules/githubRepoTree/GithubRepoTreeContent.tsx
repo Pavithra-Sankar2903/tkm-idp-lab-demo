@@ -3,10 +3,12 @@ import {
   Box,
   Breadcrumbs,
   Button,
-  Chip,
   CircularProgress,
+  FormControl,
   IconButton,
   Link as MuiLink,
+  MenuItem,
+  Select,
   Table,
   TableBody,
   TableCell,
@@ -60,11 +62,19 @@ const useStyles = makeStyles(theme => ({
     fontFamily:
       'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
   },
-  branchChip: {
-    height: 24,
-    fontWeight: 600,
+  branchSelect: {
+    minWidth: 140,
     backgroundColor: theme.palette.type === 'dark' ? '#21262d' : '#ffffff',
-    border: `1px solid ${theme.palette.type === 'dark' ? '#30363d' : '#d0d7de'}`,
+    borderRadius: 6,
+    '& .MuiOutlinedInput-notchedOutline': {
+      borderColor: theme.palette.type === 'dark' ? '#30363d' : '#d0d7de',
+    },
+    '& .MuiSelect-select': {
+      paddingTop: 6,
+      paddingBottom: 6,
+      fontSize: '0.85rem',
+      fontWeight: 600,
+    },
   },
   breadcrumbBar: {
     display: 'flex',
@@ -196,6 +206,7 @@ export const GithubRepoTreeContent = () => {
   const slug = useMemo(() => parseSlug(entity), [entity]);
 
   const [branch, setBranch] = useState('main');
+  const [branches, setBranches] = useState<string[]>([]);
   const [cwd, setCwd] = useState('');
   const [items, setItems] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -235,10 +246,17 @@ export const GithubRepoTreeContent = () => {
         return;
       }
       try {
-        const repo = await scmFetch(`/repos/${slug.owner}/${slug.repo}`);
-        if (!cancelled && repo.default_branch) {
-          setBranch(repo.default_branch);
+        const [repo, branchData] = await Promise.all([
+          scmFetch(`/repos/${slug.owner}/${slug.repo}`),
+          scmFetch(`/repos/${slug.owner}/${slug.repo}/branches`),
+        ]);
+        if (cancelled) {
+          return;
         }
+        const list: string[] = branchData.branches || [];
+        setBranches(list);
+        const defaultBranch = repo.default_branch || 'main';
+        setBranch(list.includes(defaultBranch) ? defaultBranch : list[0] || defaultBranch);
       } catch {
         /* keep main */
       }
@@ -350,12 +368,23 @@ export const GithubRepoTreeContent = () => {
             <Typography className={classes.repoTitle}>
               {slug.owner}/{slug.repo}
             </Typography>
-            <Chip
-              size="small"
-              label={branch}
-              className={classes.branchChip}
-              icon={<CodeIcon style={{ fontSize: 14 }} />}
-            />
+            <FormControl variant="outlined" size="small">
+              <Select
+                className={classes.branchSelect}
+                value={branch}
+                onChange={e => {
+                  setBranch(String(e.target.value));
+                  setCwd('');
+                }}
+                displayEmpty
+              >
+                {(branches.length ? branches : [branch]).map(b => (
+                  <MenuItem key={b} value={b}>
+                    {b}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
           </Box>
           <Button
             size="small"

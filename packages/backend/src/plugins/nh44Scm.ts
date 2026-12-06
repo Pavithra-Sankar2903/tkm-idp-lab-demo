@@ -89,6 +89,56 @@ export const nh44ScmPlugin = createBackendPlugin({
           res.type('application/json').send(text);
         });
 
+        // All branches for the configured repo
+        router.get('/repos/:owner/:repo/branches', async (req, res) => {
+          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          const token = resolveGithubToken();
+          if (!token) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return;
+          }
+          const { owner, repo } = req.params;
+          const perPage = Math.min(
+            Number(req.query.per_page) || 100,
+            100,
+          );
+          try {
+            const names: string[] = [];
+            let page = 1;
+            for (;;) {
+              const ghRes = await githubFetch(
+                `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                  repo,
+                )}/branches?per_page=${perPage}&page=${page}`,
+                token,
+              );
+              const text = await ghRes.text();
+              if (!ghRes.ok) {
+                res.status(ghRes.status).json({
+                  error: `GitHub API ${ghRes.status}`,
+                  detail: text.slice(0, 500),
+                });
+                return;
+              }
+              const batch = JSON.parse(text) as Array<{ name: string }>;
+              names.push(...batch.map(b => b.name));
+              if (batch.length < perPage) {
+                break;
+              }
+              page += 1;
+              if (page > 20) {
+                break;
+              }
+            }
+            res.json({ branches: names });
+          } catch (err: any) {
+            res.status(502).json({
+              error: 'Failed to list branches',
+              detail: err?.message || String(err),
+            });
+          }
+        });
+
         // Folder listing like GitHub UI (contents API)
         router.get('/repos/:owner/:repo/contents', async (req, res) => {
           await httpAuth.credentials(req, { allow: ['user', 'service'] });
