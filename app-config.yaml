@@ -1,27 +1,36 @@
 app:
-  title: Scaffolded Backstage App
-  baseUrl: https://dev.devex.nh44.tkm.co.in:3000
-
-  # Enable all packages by default, this will discover packages from packages/app/package.json
+  title: NH44 Internal Developer Portal
+  # HTTP only (no TLS on EC2 host). After Entra/Guest login, user returns here.
+  baseUrl: https://api-dev.devex.nh44.tkm.co.in:3000
+  listen:
+    host: 0.0.0.0
+    port: 3000
   packages: all
-
   extensions:
-    # Default landing page configuration.
-    # The catalog is mounted at /catalog by default but is overridden here to
-    # serve as the root page. To switch to the Home page, comment out the
-    # catalog path override and uncomment the home path override.
+    # GitHub Actions: CI tab on; Overview cards off (ChunkLoadError on yarn start)
+    - entity-content:github-actions: true
+    - entity-card:github-actions/latest-workflow-run: false
+    - entity-card:github-actions/latest-branch-workflow-runs: false
+    - entity-card:github-actions/recent-workflow-runs: false
+    # Jira tab + Overview card
+    - entity-content:jira: true
+    - entity-card:jira/overview: true
+    # JFrog Artifactory tab
+    - entity-content:jfrog-artifactory/jfrog-artifactory: true
+    # Argo CD: entity tab (needs argocd/app-name annotation)
+    - entity-content:argocd/ArgoCdPage: true
+    # GitHub folder tree browser (needs github.com/project-slug)
+    - entity-content:app/github-repo-tree: true
+    # CodeQL / GitHub code scanning (needs project-slug + token with security_events)
+    - entity-content:app/security-insights: true
+    # Grafana: alerts on Overview; dashboards embed in Grafana tab (Cloud blocks iframes)
+    - entity-card:grafana/dashboards: false
+    - entity-card:grafana/alerts: true
+    - entity-card:grafana/overview-dashboard: false
+    - entity-content:app/grafana-dashboard: true
     - page:catalog:
         config:
           path: /
-    # - page:home:
-    #     config:
-    #       path: /
-
-    # Visit tracking records which pages users navigate to and is disabled by default.
-    # Enable it to populate the Most Visited and Recently Visited widgets on the Home page.
-    # Visit data is stored via UserSettings storage if available, otherwise browser localStorage.
-    # - api:home/visits: true
-    # - app-root-element:home/visit-listener: true
     - home-page-widget:home/toolkit:
         config:
           tools:
@@ -31,15 +40,9 @@ app:
             - url: https://github.com/backstage/backstage
               label: GitHub
               icon: github
-            - url: https://github.com/backstage/backstage/blob/master/CONTRIBUTING.md
-              label: Contributing
-              icon: docs
             - url: https://backstage.io/plugins
               label: Plugins Directory
               icon: kind:component
-            - url: https://github.com/backstage/backstage/issues/new/choose
-              label: Submit New Issue
-              icon: github
     - home-page-widget:home/world-clock:
         config:
           clockConfigs:
@@ -47,184 +50,217 @@ app:
               timeZone: America/New_York
             - label: UTC
               timeZone: UTC
-            - label: STO
-              timeZone: Europe/Stockholm
             - label: TYO
               timeZone: Asia/Tokyo
     - page:home:
+        disabled: true
         config:
-          defaultConfig:
-            - component: HomePageSearchBar
-              column: 0
-              row: 0
-              width: 12
-              height: 2
-              deletable: false
-            - component: GettingStarted
-              column: 0
-              row: 1
-              width: 4
-              height: 11
-            - component: HomePageStarredEntities
-              column: 4
-              row: 2
-              width: 4
-              height: 4
-            - component: HomePageRandomJoke
-              column: 8
-              row: 2
-              width: 4
-              height: 4
-            - component: HomePageToolkit
-              column: 4
-              row: 6
-              width: 4
-              height: 3
-            - component: HomePageWorldClock
-              column: 8
-              row: 6
-              width: 4
-              height: 3
-            - component: HomePageMostVisited
-              column: 4
-              row: 9
-              width: 4
-              height: 4
-            - component: HomePageRecentlyVisited
-              column: 8
-              row: 9
-              width: 4
-              height: 4
+          path: /
 
 organization:
-  name: My Company
+  name: Toyota Kirloskar Motor
 
 backend:
-  # Used for enabling authentication, secret is shared by all backend plugins
-  # See https://backstage.io/docs/auth/service-to-service-auth for
-  # information on the format
-  # auth:
-  #   keys:
-  #     - secret: ${BACKEND_SECRET}
   baseUrl: https://api-dev.devex.nh44.tkm.co.in
   listen:
+    host: 0.0.0.0
     port: 7007
-    # Uncomment the following host directive to bind to specific interfaces
-    # host: 127.0.0.1
   csp:
     connect-src: ["'self'", 'http:', 'https:']
-    # Content-Security-Policy directives follow the Helmet format: https://helmetjs.github.io/#reference
-    # Default Helmet Content-Security-Policy values can be removed by setting the key to false
+    img-src:
+      - "'self'"
+      - 'data:'
+      - https://toyotakirloskar.atlassian.net
+      - https://*.atlassian.net
+      - https://*.atlassian.com
+      - https://secure.gravatar.com
   cors:
     origin: https://api-dev.devex.nh44.tkm.co.in:3000
     methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
     credentials: true
-  # This is for local development only, it is not recommended to use this in production
-  # The production database configuration is stored in app-config.production.yaml
   database:
     client: better-sqlite3
     connection: ':memory:'
-  # see https://backstage.io/docs/ai/mcp-actions#actions-configuration for more details
-  actions:
-    pluginSources:
-      - auth
-      - catalog
-      - scaffolder
-  # workingDirectory: /tmp # Use this to configure a working directory for the scaffolder, defaults to the OS temp-dir
+  workingDirectory: /tmp
+  reading:
+    allow:
+      - host: toyotakirloskarmotor.jfrog.io
+      - host: toyotakirloskar.atlassian.net
+      - host: github.com
 
 integrations:
   github:
     - host: github.com
-      # This is a Personal Access Token or PAT from GitHub. You can find out how to generate this token, and more information
-      # about setting up the GitHub integration here: https://backstage.io/docs/integrations/github/locations#configuration
       token: ${GITHUB_TOKEN}
-    ### Example for how to add your GitHub Enterprise instance using the API:
-    # - host: ghe.example.net
-    #   apiBaseUrl: https://ghe.example.net/api/v3
-    #   token: ${GHE_TOKEN}
 
 proxy:
-  ### Example for how to add a proxy endpoint for the frontend.
-  ### A typical reason to do this is to handle HTTPS and CORS for internal services.
-  # endpoints:
-  #   '/test':
-  #     target: 'https://example.com'
-  #     changeOrigin: true
+  endpoints:
+    '/jira/api':
+      target: https://toyotakirloskar.atlassian.net
+      headers:
+        Authorization: Basic ${JIRA_TOKEN}
+        Accept: application/json
+        Content-Type: application/json
+        X-Atlassian-Token: 'no-check'
+        User-Agent: 'NH44-Backstage-IDP'
+      allowedMethods: [GET, POST, PUT, DELETE]
+      allowedHeaders: [Authorization, Accept, Content-Type, X-Atlassian-Token, User-Agent]
+      # Credentials are injected by the backend proxy; do not forward browser Authorization
+      credentials: dangerously-allow-unauthenticated
+    '/jfrog-artifactory/api':
+      target: ${JFROG_URL}
+      headers:
+        Authorization: Bearer ${JFROG_TOKEN}
+      secure: true
+      allowedMethods: [GET]
+      allowedHeaders: [Authorization]
+      credentials: dangerously-allow-unauthenticated
+    # GitHub API for Repository folder tree tab
+    '/github/api':
+      target: https://api.github.com
+      headers:
+        Authorization: Bearer ${GITHUB_TOKEN}
+        Accept: application/vnd.github+json
+        X-GitHub-Api-Version: '2022-11-28'
+        User-Agent: 'NH44-Backstage-IDP'
+      allowedMethods: [GET]
+      allowedHeaders: [Authorization, Accept, X-GitHub-Api-Version, User-Agent]
+      credentials: dangerously-allow-unauthenticated
+    '/grafana/api':
+      # Set GRAFANA_URL to your Grafana base (no trailing slash), e.g. https://grafana.example.com
+      target: ${GRAFANA_URL}
+      headers:
+        Authorization: Bearer ${GRAFANA_TOKEN}
+      secure: true
+      # Include /render for in-app panel images (Grafana Cloud blocks iframes)
+      allowedMethods: [GET]
+      allowedHeaders: [Authorization]
+      credentials: dangerously-allow-unauthenticated
 
-# Reference documentation http://backstage.io/docs/features/techdocs/configuration
-# Note: After experimenting with basic setup, use CI/CD to generate docs
-# and an external cloud storage when deploying TechDocs for production use-case.
-# https://backstage.io/docs/features/techdocs/how-to-guides#how-to-migrate-from-techdocs-basic-to-recommended-deployment-approach
+jira:
+  proxyPath: /jira/api
+  product: cloud
+  apiVersion: '3'
+  siteUrl: https://toyotakirloskar.atlassian.net
+
+# Confluence Cloud → Backstage Search (same Atlassian email + API token as Jira)
+confluence:
+  baseUrl: https://toyotakirloskar.atlassian.net/wiki
+  auth:
+    type: basic
+    email: ${JIRA_EMAIL}
+    token: ${JIRA_API_TOKEN}
+  spaces: ['NH44']
+  query: 'type = page'
+  maxRequestsPerSecond: 5
+
+search:
+  collators:
+    confluence:
+      schedule:
+        frequency: { minutes: 60 }
+        timeout: { minutes: 15 }
+        initialDelay: { seconds: 30 }
+
+jfrogArtifactory:
+  proxyPath: /jfrog-artifactory/api
+  sortField: MODIFIED
+  pageLimit: 100
+
+# Grafana — set GRAFANA_URL + GRAFANA_TOKEN in secrets / .env
+grafana:
+  domain: ${GRAFANA_URL}
+  proxyPath: /grafana/api
+  unifiedAlerting: true
+
+# Argo CD (Roadie) — set ARGOCD_URL + ARGOCD_TOKEN in secrets.local.json
+argocd:
+  baseUrl: ${ARGOCD_URL}
+  appLocatorMethods:
+    - type: 'config'
+      instances:
+        - name: default
+          url: ${ARGOCD_URL}
+          token: ${ARGOCD_TOKEN}
+
 techdocs:
-  builder: 'local' # Alternatives - 'external'
+  builder: local
   generator:
-    runIn: 'docker' # Alternatives - 'local'
+    runIn: local
   publisher:
-    type: 'local' # Alternatives - 'googleGcs' or 'awsS3'. Read documentation for using alternatives.
+    type: local
 
 auth:
-  # see https://backstage.io/docs/auth/ to learn about auth providers
+  environment: development
+  # Required for OAuth provider sessions (Entra)
+  session:
+    secret: ${AUTH_SESSION_SECRET}
   providers:
-    # See https://backstage.io/docs/auth/guest/provider
+    # Guest fallback for demos / when Entra is unavailable
     guest: {}
-  # see https://backstage.io/docs/ai/mcp-actions#client-id-metadata-documents
-  # to learn more about client id metadata documents
-  clientIdMetadataDocuments:
-    enabled: false
-    # Optional: restrict which `client_id` URLs are allowed (defaults to ['*'])
-    # allowedClientIdPatterns:
-    #   - 'https://example.com/*'
-    #   - 'https://*.trusted-domain.com/*'
-    # Optional: restrict which redirect URIs are allowed (defaults to ['*'])
-    # allowedRedirectUriPatterns:
-    #   - 'http://localhost:*'
-    #   - 'https://*.example.com/*'
+    # Microsoft Entra ID — Azure App Registration → Web → Redirect URI (exact):
+    #   http://3.7.151.198/api/auth/microsoft/handler/frame
+    #   http://localhost:7007/api/auth/microsoft/handler/frame
+    # Flow: portal → Entra → callback → return to app.baseUrl (http://3.7.151.198/)
+    microsoft:
+      development:
+        clientId: ${AZURE_CLIENT_ID}
+        clientSecret: ${AZURE_CLIENT_SECRET}
+        tenantId: ${AZURE_TENANT_ID}
+        domainHint: ${AZURE_TENANT_ID}
+        signIn:
+          resolvers:
+            - resolver: emailMatchingUserEntityProfileEmail
+              dangerouslyAllowSignInWithoutUserInCatalog: true
 
-scaffolder:
-  # see https://backstage.io/docs/features/software-templates/configuration for software template options
+
+scaffolder: {}
 
 catalog:
+  # Discovers catalog-info.yaml across GitHub org repos (needs GITHUB_TOKEN)
+  providers:
+    github:
+      tkmMainOrg:
+        organization: tkm-main-org
+        catalogPath: /catalog-info.yaml
+        # Skip repos that do not have the file (faster, fewer errors)
+        validateLocationsExist: true
+        filters:
+          branch: main
+          # Avoid duplicate component:default/nh44-idp (kept in examples/entities.yaml with plugin annotations)
+          repository: '^(?!nh44-backstage-idp$).+$'
+        schedule:
+          frequency: { minutes: 10 }
+          timeout: { minutes: 10 }
   import:
     entityFilename: catalog-info.yaml
     pullRequestBranchName: backstage-integration
   rules:
-    - allow: [Component, System, API, Resource, Location]
+    - allow: [Component, System, API, Resource, Location, Template, User, Group]
   locations:
-    # Local example data, file locations are relative to the backend process, typically `packages/backend`
+    # Local demo entities
     - type: file
       target: ../../examples/entities.yaml
-
-    # Local example template
     - type: file
       target: ../../examples/template/template.yaml
       rules:
         - allow: [Template]
-
-    # Local example organizational data
     - type: file
       target: ../../examples/org.yaml
       rules:
         - allow: [User, Group]
+    # All GitHub org repos (generated by scripts/sync-github-repos.ps1)
+    - type: file
+      target: ../../examples/github-org-repos.yaml
 
-    ## Uncomment these lines to add more example data
-    # - type: url
-    #   target: https://github.com/backstage/backstage/blob/master/packages/catalog-model/examples/all.yaml
 
-    ## Uncomment these lines to add an example org
-    # - type: url
-    #   target: https://github.com/backstage/backstage/blob/master/packages/catalog-model/examples/acme-corp.yaml
-    #   rules:
-    #     - allow: [User, Group]
 
 kubernetes:
-  # see https://backstage.io/docs/features/kubernetes/configuration for kubernetes configuration options
+  serviceLocatorMethod:
+    type: multiTenant
+  clusterLocatorMethods:
+    - type: config
+      clusters: []
 
-# see https://backstage.io/docs/permissions/getting-started for more on the permission framework
 permission:
-  # setting this to `false` will disable permissions
-  enabled: true
-
-# see https://backstage.io/docs/ai/mcp-actions for more details
-mcpActions:
-  name: 'My Company Backstage' # defaults to "backstage"
-  description: 'Tools for managing your software catalog, creating new services from templates, and exploring your developer portal' # optional
+  enabled: false

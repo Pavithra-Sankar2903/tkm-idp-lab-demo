@@ -1,8 +1,41 @@
 import { createApp } from '@backstage/frontend-defaults';
 import catalogPlugin from '@backstage/plugin-catalog/alpha';
+import jfrogArtifactoryPlugin from '@backstage-community/plugin-jfrog-artifactory';
+import jiraPlugin from '@roadiehq/backstage-plugin-jira/alpha';
+import githubActionsPlugin from '@backstage-community/plugin-github-actions/alpha';
+import argoCdPlugin from '@roadiehq/backstage-plugin-argo-cd/alpha';
+import confluencePlugin from '@backstage-community/plugin-confluence/alpha';
+import grafanaPlugin from '@backstage-community/plugin-grafana/alpha';
 import { navModule } from './modules/nav';
 import { homeModule } from './modules/home';
+import { scmAuthModule } from './modules/scmAuth';
+import { argoCdFixModule } from './modules/argocd';
+import { githubRepoTreeModule } from './modules/githubRepoTree';
+import { securityInsightsModule } from './modules/securityInsights';
+import { grafanaDashboardModule } from './modules/grafana';
 
 export default createApp({
-  features: [catalogPlugin, navModule, homeModule],
+  features: [
+    catalogPlugin,
+    navModule,
+    homeModule,
+    // PAT-based ScmAuth for GitHub Actions with Guest login
+    scmAuthModule,
+    jfrogArtifactoryPlugin,
+    jiraPlugin,
+    githubActionsPlugin,
+    argoCdPlugin,
+    // Override blank ArgoCdPage (null when API returns []) with warning + cards
+    argoCdFixModule,
+    // Confluence results in Search (indexed by backend collator)
+    confluencePlugin,
+    // Browse GitHub folder structure on the entity
+    githubRepoTreeModule,
+    // CodeQL / GitHub code scanning alerts
+    securityInsightsModule,
+    // Grafana alerts card on Overview; dashboards embed in Grafana tab
+    grafanaPlugin,
+    grafanaDashboardModule,
+  ],
 });
+
