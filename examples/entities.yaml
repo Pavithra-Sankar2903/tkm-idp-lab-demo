@@ -1,13 +1,12 @@
 ---
-# https://backstage.io/docs/features/software-catalog/descriptor-format#kind-system
 apiVersion: backstage.io/v1alpha1
 kind: System
 metadata:
   name: examples
 spec:
   owner: guests
+
 ---
-# https://backstage.io/docs/features/software-catalog/descriptor-format#kind-component
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
@@ -18,8 +17,8 @@ spec:
   owner: guests
   system: examples
   providesApis: [example-grpc-api]
+
 ---
-# https://backstage.io/docs/features/software-catalog/descriptor-format#kind-api
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
@@ -39,3 +38,28 @@ spec:
     message ExampleMessage {
       string example = 1;
     };
+
+---
+# NH44 IDP — local catalog entity for plugin tabs (Jira / JFrog / Actions / Argo CD)
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: nh44-idp
+  description: NH44 Internal Developer Portal (Backstage on EC2)
+  annotations:
+    github.com/project-slug: tkm-main-org/nh44-backstage-idp
+    backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
+    backstage.io/techdocs-ref: dir:..
+    jira/project-key: NH44IDP
+    jfrog-artifactory/image-name: nh44-idp
+    argocd/app-name: tkm-idp-nh44-dev
+    # Grafana Cloud: toyotakirloskarmotor.grafana.net
+    grafana/dashboard-selector: "title == 'NH44 Deployments Pipeline Metrics'"
+    grafana/alert-label-selector: service=nh44-idp
+    grafana/overview-dashboard: https://toyotakirloskarmotor.grafana.net/d/kymwqtx/nh44-deployments-pipeline-metrics?orgId=1&kiosk
+spec:
+  type: website
+  lifecycle: production
+  # Must be a User/Group entity ref — email becomes a missing group:default/<email>
+  owner: user:nd_pavithra
+  system: examples
