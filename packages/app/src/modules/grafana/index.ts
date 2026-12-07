@@ -1,0 +1,1 @@
+export { grafanaDashboardModule } from './grafanaModule';
