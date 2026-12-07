@@ -2,12 +2,18 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: nh44-idp
-  description: An example of a Backstage application.
-  # Example for optional annotations
-  # annotations:
-  #   github.com/project-slug: backstage/backstage
-  #   backstage.io/techdocs-ref: dir:.
+  description: NH44 Internal Developer Portal (Backstage on EC2)
+  annotations:
+    github.com/project-slug: tkm-main-org/nh44-backstage-idp
+    backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
+    backstage.io/techdocs-ref: dir:.
+    jira/project-key: NH44IDP
+    jfrog-artifactory/image-name: nh44-idp
+    argocd/app-name: tkm-idp-nh44-dev
+    grafana/dashboard-selector: "title == 'NH44 Deployments Pipeline Metrics'"
+    grafana/alert-label-selector: service=nh44-idp
+    grafana/overview-dashboard: https://toyotakirloskarmotor.grafana.net/d/kymwqtx/nh44-deployments-pipeline-metrics?orgId=1&kiosk
 spec:
   type: website
-  owner: john@example.com
-  lifecycle: experimental
+  owner: user:nd_pavithra
+  lifecycle: production
