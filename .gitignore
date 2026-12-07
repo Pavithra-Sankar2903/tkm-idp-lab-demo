@@ -29,6 +29,11 @@ node_modules/
 # dotenv environment variables file
 .env
 .env.test
+.env.local
+
+# Local secrets (NEVER commit)
+scripts/secrets.local.json
+**/secrets.local.json
 
 # Build output
 dist
