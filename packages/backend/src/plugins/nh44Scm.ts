@@ -18,7 +18,14 @@ export const nh44ScmPlugin = createBackendPlugin({
         httpAuth: coreServices.httpAuth,
       },
       async init({ httpRouter, config, logger, httpAuth }) {
-        const router = express.Router();
+        // Express Request types can diverge across duplicate @types/express copies in Docker builds.
+        const router: express.Router = express.Router();
+        const requireAuth = async (req: express.Request) => {
+          // Cast avoids duplicate @types/express Request incompatibilities in CI/Docker
+          await httpAuth.credentials(req as any, {
+            allow: ['user', 'service'],
+          });
+        };
 
         const resolveGithubToken = () => {
           let token =
@@ -66,7 +73,7 @@ export const nh44ScmPlugin = createBackendPlugin({
         };
 
         router.get('/credentials', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          await requireAuth(req);
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({
@@ -79,7 +86,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // Repo metadata (default branch, etc.)
         router.get('/repos/:owner/:repo', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          await requireAuth(req);
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -103,7 +110,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // All branches for the configured repo
         router.get('/repos/:owner/:repo/branches', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          await requireAuth(req);
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -153,7 +160,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // Folder listing like GitHub UI (contents API)
         router.get('/repos/:owner/:repo/contents', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          await requireAuth(req);
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -197,7 +204,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // Keep recursive tree for large navigations / fallback
         router.get('/repos/:owner/:repo/tree', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          await requireAuth(req);
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -229,7 +236,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // File content by blob SHA — avoids Zscaler blocking URLs with ".git*" paths
         router.get('/repos/:owner/:repo/blobs/:sha', async (req, res) => {
-          await httpAuth.credentials(req, { allow: ['user', 'service'] });
+          await requireAuth(req);
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -265,7 +272,7 @@ export const nh44ScmPlugin = createBackendPlugin({
           }
         });
 
-        httpRouter.use(router);
+        httpRouter.use(router as any);
         logger.info(
           'NH44 SCM ready: credentials, repo, contents, tree, blobs endpoints',
         );
