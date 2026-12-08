@@ -13,7 +13,8 @@
     "lint": "backstage-cli package lint",
     "test": "backstage-cli package test",
     "clean": "backstage-cli package clean",
-    "build-image": "docker build ../.. -f Dockerfile --tag backstage"
+    "build-image": "docker build -f ../../Dockerfile --tag backstage ../.."
+
   },
   "dependencies": {
     "@backstage-community/plugin-search-backend-module-confluence-collator": "^0.18.0",
