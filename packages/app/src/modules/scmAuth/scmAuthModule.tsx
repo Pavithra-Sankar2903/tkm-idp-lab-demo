@@ -33,7 +33,10 @@ const scmAuthApi = ApiBlueprint.make({
           if (!data.token) {
             throw new Error('GitHub credentials response missing token');
           }
-          return { token: data.token };
+          return {
+            token: data.token,
+            headers: { Authorization: `Bearer ${data.token}` },
+          };
         },
       }),
     }),
