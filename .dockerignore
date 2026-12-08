@@ -1,8 +1,28 @@
+# Multi-stage Docker build — keep package sources, drop host build artifacts
 .git
+.github
+.idea
+.vscode
+*.md
+!README.md
+
+node_modules
+packages/*/dist
+packages/*/node_modules
+plugins/*/dist
+plugins/*/node_modules
+
 .yarn/cache
 .yarn/install-state.gz
-node_modules
-packages/*/src
-packages/*/node_modules
-plugins
+
 *.local.yaml
+.env
+.env.*
+scripts/secrets.local.json
+coverage
+dist-types
+tmp
+data
+
+# Keep packages/backend/Dockerfile for host builds; CI should use root Dockerfile
+**/.DS_Store

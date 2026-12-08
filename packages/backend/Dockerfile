@@ -1,19 +1,13 @@
-# This dockerfile builds an image for the backend package.
-# It should be executed with the root of the repo as docker context.
+# Host-build Dockerfile (expects pre-built dist tarballs).
+# For CI, prefer the multi-stage Dockerfile at the repo root:
+#   docker build -t nh44-backstage .
 #
-# Before building this image, be sure to have run the following commands in the repo root:
+# If you use THIS file, run from repo root AFTER:
+#   yarn install --immutable && yarn tsc && yarn build:backend
+#   docker build . -f packages/backend/Dockerfile --tag backstage
 #
-# yarn install --immutable
-# yarn tsc
-# yarn build:backend
-#
-# Host build steps (yarn install, yarn build:backend) must use the same
-# Node version as the FROM image below. Mismatched versions break native modules.
-#
-# Once the commands have been run, you can build the image using `yarn build-image`
-#
-# Alternatively, there is also a multi-stage Dockerfile documented here:
-# https://backstage.io/docs/deployment/docker#multi-stage-build
+# Context MUST be the repo root (so .yarn, yarn.lock, examples exist).
+# https://backstage.io/docs/deployment/docker
 
 FROM node:24-trixie-slim
 
