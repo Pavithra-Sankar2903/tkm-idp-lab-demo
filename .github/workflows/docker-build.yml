@@ -1,0 +1,31 @@
+# Build the Backstage backend image from THIS repo only (repo-root context).
+name: Docker Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Verify required Docker build files
+        run: bash scripts/verify-docker-context.sh
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (repo-root Dockerfile)
+        run: |
+          chmod +x scripts/build-image.sh
+          IMAGE_TAG=nh44-backstage bash scripts/build-image.sh
+
+      - name: Show image
+        run: docker images nh44-backstage

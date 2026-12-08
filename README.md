@@ -78,6 +78,19 @@ For Jira Cloud, prefer:
 
 `JFROG_URL` must be `https://toyotakirloskarmotor.jfrog.io` **without** trailing slash.
 
+## Docker image (this repo only)
+
+No dependency on `gear-shift-build`. Build from **repo root**:
+
+```bash
+yarn verify:docker   # checks required files are present
+yarn build-image     # docker build -f Dockerfile .
+```
+
+GitHub Actions: `.github/workflows/docker-build.yml`
+
+Full checklist of paths that must exist on GitHub: [`docs/docker-pipeline.md`](docs/docker-pipeline.md).
+
 ## Entity annotations
 
 `examples/entities.yaml` and `catalog-info.yaml` include:
