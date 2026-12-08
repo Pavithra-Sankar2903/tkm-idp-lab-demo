@@ -1,7 +1,9 @@
-# Multi-stage build. Context MUST be the repo root, e.g.:
-#   docker build -f ../../Dockerfile --tag backstage ../..
-#   docker build -f packages/backend/Dockerfile --tag backstage .
-#   yarn workspace backend build-image
+# Root multi-stage Dockerfile (provided for CI).
+# Build FROM REPO ROOT:
+#   docker build -t nh44-backstage .
+#
+# CI must NOT use packages/backend/Dockerfile unless host pre-build ran:
+#   yarn tsc && yarn build:backend
 
 # Stage 1 - Create yarn install skeleton layer
 FROM node:24-trixie-slim AS packages
@@ -10,21 +12,25 @@ COPY backstage.json package.json yarn.lock ./
 COPY .yarn ./.yarn
 COPY .yarnrc.yml ./
 COPY packages packages
+# plugins/ may only contain README in this repo; keep the directory for workspace layout
 COPY plugins plugins
 
-RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +
-RUN if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
+RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} + \
+ && if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
 
 # Stage 2 - Install dependencies and build packages
 FROM node:24-trixie-slim AS build
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libsqlite3-dev python3 build-essential && \
     rm -rf /var/lib/apt/lists/*
-USER node
 WORKDIR /app
-COPY --from=packages --chown=node:node /app .
+COPY --from=packages /app .
+# Ensure node owns the tree before yarn link (avoids EACCES on node_modules)
+RUN chown -R node:node /app
+USER node
 RUN yarn install --immutable
 COPY --chown=node:node . .
+# Ensure runtime dirs exist even if the CI checkout has no examples/
 RUN mkdir -p examples
 RUN yarn tsc
 RUN yarn --cwd packages/backend build
@@ -45,6 +51,7 @@ COPY --from=build --chown=node:node /app/backstage.json ./
 COPY --from=build --chown=node:node /app/yarn.lock /app/package.json /app/packages/backend/dist/skeleton/ ./
 RUN yarn workspaces focus --all --production && rm -rf "$(yarn cache clean)"
 COPY --from=build --chown=node:node /app/packages/backend/dist/bundle/ ./
+# Copy configs + examples from build stage (not host context) so CI forks without examples/ still work
 COPY --from=build --chown=node:node /app/app-config.yaml ./
 COPY --from=build --chown=node:node /app/app-config.production.yaml ./
 COPY --from=build --chown=node:node /app/examples ./examples
