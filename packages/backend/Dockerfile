@@ -1,9 +1,7 @@
 # Multi-stage build. Context MUST be the repo root, e.g.:
-#   docker build ../.. -f Dockerfile --tag backstage
-#   # or from root: docker build -f packages/backend/Dockerfile -t backstage .
-#
-# This replaces the old host-build Dockerfile that required
-# packages/backend/dist/bundle.tar.gz to already exist on the host.
+#   docker build -f ../../Dockerfile --tag backstage ../..
+#   docker build -f packages/backend/Dockerfile --tag backstage .
+#   yarn workspace backend build-image
 
 # Stage 1 - Create yarn install skeleton layer
 FROM node:24-trixie-slim AS packages
@@ -27,6 +25,7 @@ WORKDIR /app
 COPY --from=packages --chown=node:node /app .
 RUN yarn install --immutable
 COPY --chown=node:node . .
+RUN mkdir -p examples
 RUN yarn tsc
 RUN yarn --cwd packages/backend build
 RUN mkdir -p packages/backend/dist/skeleton packages/backend/dist/bundle \
@@ -46,8 +45,9 @@ COPY --from=build --chown=node:node /app/backstage.json ./
 COPY --from=build --chown=node:node /app/yarn.lock /app/package.json /app/packages/backend/dist/skeleton/ ./
 RUN yarn workspaces focus --all --production && rm -rf "$(yarn cache clean)"
 COPY --from=build --chown=node:node /app/packages/backend/dist/bundle/ ./
-COPY --chown=node:node app-config*.yaml ./
-COPY --chown=node:node examples ./examples
+COPY --from=build --chown=node:node /app/app-config.yaml ./
+COPY --from=build --chown=node:node /app/app-config.production.yaml ./
+COPY --from=build --chown=node:node /app/examples ./examples
 ENV NODE_ENV=production
 EXPOSE 7007
 CMD ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]
