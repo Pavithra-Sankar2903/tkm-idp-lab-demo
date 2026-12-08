@@ -3,6 +3,7 @@ import {
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 
 /**
  * GitHub PAT for Actions (credentials) + Repository browser (contents/tree).
@@ -20,6 +21,20 @@ export const nh44ScmPlugin = createBackendPlugin({
       async init({ httpRouter, config, logger, httpAuth }) {
         // Express Request types can diverge across duplicate @types/express copies in Docker builds.
         const router: express.Router = express.Router();
+
+        // CodeQL js/missing-rate-limiting — cap expensive GitHub API proxy traffic
+        const limiter = rateLimit({
+          windowMs: 15 * 60 * 1000, // 15 minutes
+          max: 300, // enough for normal repo browsing; blocks DoS bursts
+          standardHeaders: true,
+          legacyHeaders: false,
+          message: {
+            error: 'Too many requests',
+            detail: 'Rate limit exceeded for nh44-scm. Try again later.',
+          },
+        });
+        router.use(limiter);
+
         const requireAuth = async (req: express.Request) => {
           // Cast avoids duplicate @types/express Request incompatibilities in CI/Docker
           await httpAuth.credentials(req as any, {
