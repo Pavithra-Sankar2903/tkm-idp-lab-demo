@@ -1,7 +1,11 @@
-# Multi-stage build. Context MUST be the repo root, e.g.:
-#   docker build -f ../../Dockerfile --tag backstage ../..
-#   docker build -f packages/backend/Dockerfile --tag backstage .
-#   yarn workspace backend build-image
+# Thin wrapper: prefer repo-root Dockerfile.
+# Always build with REPO ROOT as context, e.g.:
+#   yarn build-image
+#   bash scripts/build-image.sh
+#   docker build -f Dockerfile -t backstage .
+#
+# Do NOT run: docker build -f Dockerfile .   from packages/backend
+# (that makes context=packages/backend and fails with /.yarn /packages not found)
 
 # Stage 1 - Create yarn install skeleton layer
 FROM node:24-trixie-slim AS packages
@@ -12,8 +16,8 @@ COPY .yarnrc.yml ./
 COPY packages packages
 COPY plugins plugins
 
-RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +
-RUN if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
+RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} + \
+ && if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
 
 # Stage 2 - Install dependencies and build packages
 FROM node:24-trixie-slim AS build

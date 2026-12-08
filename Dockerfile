@@ -12,10 +12,11 @@ COPY backstage.json package.json yarn.lock ./
 COPY .yarn ./.yarn
 COPY .yarnrc.yml ./
 COPY packages packages
+# plugins/ may only contain README in this repo; keep the directory for workspace layout
 COPY plugins plugins
 
-RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +
-RUN if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
+RUN find packages ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} + \
+ && if [ -d plugins ]; then find plugins ! -name "package.json" -mindepth 2 -maxdepth 2 -exec rm -rf {} +; fi
 
 # Stage 2 - Install dependencies and build packages
 FROM node:24-trixie-slim AS build
