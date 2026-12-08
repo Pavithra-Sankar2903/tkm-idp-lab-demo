@@ -24,9 +24,10 @@ FROM node:24-trixie-slim AS build
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libsqlite3-dev python3 build-essential && \
     rm -rf /var/lib/apt/lists/*
-USER node
 WORKDIR /app
-COPY --from=packages --chown=node:node /app .
+COPY --from=packages /app .
+RUN chown -R node:node /app
+USER node
 RUN yarn install --immutable
 COPY --chown=node:node . .
 RUN mkdir -p examples
