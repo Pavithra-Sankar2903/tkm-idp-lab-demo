@@ -27,6 +27,8 @@ WORKDIR /app
 COPY --from=packages --chown=node:node /app .
 RUN yarn install --immutable
 COPY --chown=node:node . .
+# Ensure runtime dirs exist even if the CI checkout has no examples/
+RUN mkdir -p examples
 RUN yarn tsc
 RUN yarn --cwd packages/backend build
 RUN mkdir -p packages/backend/dist/skeleton packages/backend/dist/bundle \
@@ -46,8 +48,10 @@ COPY --from=build --chown=node:node /app/backstage.json ./
 COPY --from=build --chown=node:node /app/yarn.lock /app/package.json /app/packages/backend/dist/skeleton/ ./
 RUN yarn workspaces focus --all --production && rm -rf "$(yarn cache clean)"
 COPY --from=build --chown=node:node /app/packages/backend/dist/bundle/ ./
-COPY --chown=node:node app-config*.yaml ./
-COPY --chown=node:node examples ./examples
+# Copy configs + examples from build stage (not host context) so CI forks without examples/ still work
+COPY --from=build --chown=node:node /app/app-config.yaml ./
+COPY --from=build --chown=node:node /app/app-config.production.yaml ./
+COPY --from=build --chown=node:node /app/examples ./examples
 ENV NODE_ENV=production
 EXPOSE 7007
 CMD ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]
