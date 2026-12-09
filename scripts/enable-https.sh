@@ -27,22 +27,42 @@ fi
 if [[ ! -f "$SSL_CERT_DIR/fullchain.pem" || ! -f "$SSL_CERT_DIR/privkey.pem" ]]; then
   echo "ERROR: missing cert files under $SSL_CERT_DIR" >&2
   echo "  need: fullchain.pem and privkey.pem" >&2
-  echo "  (for Let's Encrypt use: /etc/letsencrypt/live/<host>)" >&2
+  echo "  Lab self-signed: sudo bash $ROOT_DIR/scripts/make-self-signed-cert.sh ${APP_HOST} ${SSL_CERT_DIR}" >&2
+  echo "  Let's Encrypt:   use /etc/letsencrypt/live/<host> as SSL_CERT_DIR" >&2
   exit 1
 fi
 
 echo "Installing HTTPS nginx config for https://${APP_HOST}/"
 rm -f /etc/nginx/conf.d/nh44-backstage.conf
 rm -f /etc/nginx/conf.d/default.conf 2>/dev/null || true
+# Prefer our HTTPS conf only
+rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
 
 sed -e "s|__APP_HOST__|${APP_HOST}|g" \
     -e "s|__SSL_CERT_DIR__|${SSL_CERT_DIR}|g" \
     "$ROOT_DIR/deploy/nginx-https.conf" \
   > /etc/nginx/conf.d/nh44-backstage-https.conf
 
-nginx -t
+if ! nginx -t; then
+  echo "ERROR: nginx -t failed. Fix cert paths / config above." >&2
+  journalctl -u nginx -n 30 --no-pager || true
+  exit 1
+fi
+
 systemctl enable nginx
 systemctl restart nginx
+sleep 1
+
+echo
+echo "=== Listen check ==="
+if ss -lntp 2>/dev/null | grep -q ':443'; then
+  echo "OK: :443 is listening"
+else
+  echo "ERROR: :443 still not listening" >&2
+  systemctl status nginx --no-pager || true
+  journalctl -u nginx -n 40 --no-pager || true
+  exit 1
+fi
 
 echo
 echo "=== HTTPS enabled ==="
