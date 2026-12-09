@@ -54,7 +54,7 @@ Provide at deploy/runtime (env / K8s secret / AWS SM), **not** in git:
 
 | Error | Meaning | Fix |
 |-------|---------|-----|
-| `/.yarn` / `/packages` / `/yarn.lock` not found | Docker context is not repo root | Run `yarn build-image` or `docker build -f Dockerfile .` from root |
+| `/.yarn` / `/packages` / `/yarn.lock` not found | Docker context is not repo root | Keep **only** root `Dockerfile` (no `packages/backend/Dockerfile`). Gear-shift treats `packages/backend` as a service and builds with that tiny context. |
 | `/examples` not found | Old Dockerfile copied from host | Use current multi-stage Dockerfile (copies from build stage) |
 | `EACCES ... node_modules` | Permissions in build stage | Current Dockerfile runs `chown -R node:node /app` before `yarn install` |
 | `bundle.tar.gz` not found | Using old host-build Dockerfile without pre-build | Use root multi-stage `Dockerfile` only |

@@ -1,9 +1,9 @@
-# Root multi-stage Dockerfile (provided for CI).
-# Build FROM REPO ROOT:
-#   docker build -t nh44-backstage .
+# Root multi-stage Dockerfile (provided for CI / gear-shift).
+# Build FROM REPO ROOT only:
+#   docker build -f Dockerfile -t nh44-backstage .
 #
-# CI must NOT use packages/backend/Dockerfile unless host pre-build ran:
-#   yarn tsc && yarn build:backend
+# Do NOT add packages/backend/Dockerfile — gear-shift detects
+# path "*/backend/Dockerfile" and sets build context to packages/backend.
 
 # Stage 1 - Create yarn install skeleton layer
 FROM node:24-trixie-slim AS packages

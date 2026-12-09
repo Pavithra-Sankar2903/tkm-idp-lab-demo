@@ -24,5 +24,4 @@ dist-types
 tmp
 data
 
-# Keep packages/backend/Dockerfile for host builds; CI should use root Dockerfile
 **/.DS_Store
