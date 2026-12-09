@@ -12,7 +12,7 @@ export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=4096}"
 
 echo "Starting Backstage..."
 echo "  UI (direct):  http://127.0.0.1:3000"
-echo "  Public:       http://3.7.151.198/"
-echo "  Entra URI:    http://3.7.151.198/api/auth/microsoft/handler/frame"
-echo "  (HTTP nginx: sudo bash ./scripts/restore-http.sh)"
+echo "  Public:       ${APP_BASE_URL}/"
+echo "  Entra URI:    ${APP_BASE_URL}/api/auth/microsoft/handler/frame"
+echo "  HTTPS nginx:  sudo bash ./scripts/enable-https.sh <host> <ssl_cert_dir>"
 exec yarn start

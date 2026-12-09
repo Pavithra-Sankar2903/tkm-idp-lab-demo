@@ -1,6 +1,6 @@
 # nh44-idp-ec2
 
-Backstage IDP scaffold for Toyota Kirloskar Motor (NH44), ready for EC2 + nginx on `http://3.7.151.198`.
+Backstage IDP scaffold for Toyota Kirloskar Motor (NH44), ready for EC2 + nginx HTTPS + Microsoft Entra ID.
 
 ## Security (read first)
 
@@ -34,7 +34,23 @@ bash scripts/verify-integrations.sh
 bash scripts/start.sh
 ```
 
-Open **`http://3.7.151.198/`** (nginx, no `:3000`) → Guest → Catalog → **nh44-idp** → **JFrog Artifactory** tab.
+### HTTPS + Entra (EC2)
+
+```bash
+# 1) Put certs at e.g. /etc/nginx/ssl/nh44-idp/{fullchain.pem,privkey.pem}
+sudo bash scripts/enable-https.sh 3.7.151.198 /etc/nginx/ssl/nh44-idp
+
+# 2) secrets must include APP_BASE_URL=https://3.7.151.198 (or your DNS)
+#    plus AZURE_CLIENT_ID / AZURE_CLIENT_SECRET / AZURE_TENANT_ID / AUTH_SESSION_SECRET
+
+# 3) Entra App Registration → Web redirect URI (exact):
+#    https://3.7.151.198/api/auth/microsoft/handler/frame
+
+source ./scripts/load-env.sh --aws nh44/backstage
+bash scripts/start.sh
+```
+
+Open **`https://…/`** → **Microsoft Entra ID** → Catalog → **nh44-idp**.
 
 ## Scripts
 

@@ -1,4 +1,4 @@
-﻿# PowerShell env loader for Windows localhost
+# PowerShell env loader for Windows localhost
 # Usage: . .\scripts\load-env.ps1
 #        . .\scripts\load-env.ps1 .\scripts\secrets.local.json
 
@@ -30,10 +30,15 @@ Set-Env "AZURE_CLIENT_ID" $json.AZURE_CLIENT_ID
 Set-Env "AZURE_CLIENT_SECRET" $json.AZURE_CLIENT_SECRET
 Set-Env "AZURE_TENANT_ID" $json.AZURE_TENANT_ID
 Set-Env "AUTH_SESSION_SECRET" $json.AUTH_SESSION_SECRET
+Set-Env "APP_BASE_URL" (($json.APP_BASE_URL) -replace '/$','')
 
 # Stable session secret for Entra OAuth (do not use empty — breaks cookie sessions)
 if (-not $env:AUTH_SESSION_SECRET) {
   $env:AUTH_SESSION_SECRET = "nh44-idp-local-session-secret-change-me"
+}
+
+if (-not $env:APP_BASE_URL) {
+  $env:APP_BASE_URL = "https://3.7.151.198"
 }
 
 # Backstage fails substitution if ARGOCD_URL is unset — keep a sentinel until secrets are filled
@@ -72,3 +77,4 @@ Write-Host "  ARGOCD_URL=$($env:ARGOCD_URL)"
 Write-Host "  AZURE_CLIENT_ID=$($env:AZURE_CLIENT_ID.Length)"
 Write-Host "  AZURE_TENANT_ID=$($env:AZURE_TENANT_ID.Length)"
 Write-Host "  AUTH_SESSION_SECRET=$($env:AUTH_SESSION_SECRET.Length)"
+Write-Host "  APP_BASE_URL=$($env:APP_BASE_URL)"

@@ -1,7 +1,7 @@
 app:
   title: NH44 Internal Developer Portal
-  # HTTP only (no TLS on EC2 host). After Entra/Guest login, user returns here.
-  baseUrl: http://3.7.151.198
+  # Public HTTPS URL (set APP_BASE_URL, e.g. https://3.7.151.198 or https://idp.example.com)
+  baseUrl: ${APP_BASE_URL}
   listen:
     host: 0.0.0.0
     port: 3000
@@ -61,7 +61,7 @@ organization:
   name: Toyota Kirloskar Motor
 
 backend:
-  baseUrl: http://3.7.151.198
+  baseUrl: ${APP_BASE_URL}
   listen:
     host: 0.0.0.0
     port: 7007
@@ -74,8 +74,10 @@ backend:
       - https://*.atlassian.net
       - https://*.atlassian.com
       - https://secure.gravatar.com
+      - https://graph.microsoft.com
+      - https://*.microsoftonline.com
   cors:
-    origin: http://3.7.151.198
+    origin: ${APP_BASE_URL}
     methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
     credentials: true
   database:
@@ -191,19 +193,17 @@ techdocs:
     type: local
 
 auth:
-  environment: development
+  environment: production
   # Required for OAuth provider sessions (Entra)
   session:
     secret: ${AUTH_SESSION_SECRET}
   providers:
-    # Guest fallback for demos / when Entra is unavailable
-    guest: {}
     # Microsoft Entra ID — Azure App Registration → Web → Redirect URI (exact):
-    #   http://3.7.151.198/api/auth/microsoft/handler/frame
-    #   http://localhost:7007/api/auth/microsoft/handler/frame
-    # Flow: portal → Entra → callback → return to app.baseUrl (http://3.7.151.198/)
+    #   ${APP_BASE_URL}/api/auth/microsoft/handler/frame
+    #   e.g. https://3.7.151.198/api/auth/microsoft/handler/frame
+    #   local: http://localhost:7007/api/auth/microsoft/handler/frame
     microsoft:
-      development:
+      production:
         clientId: ${AZURE_CLIENT_ID}
         clientSecret: ${AZURE_CLIENT_SECRET}
         tenantId: ${AZURE_TENANT_ID}
@@ -212,6 +212,9 @@ auth:
           resolvers:
             - resolver: emailMatchingUserEntityProfileEmail
               dangerouslyAllowSignInWithoutUserInCatalog: true
+            - resolver: emailLocalPartMatchingUserEntityName
+              dangerouslyAllowSignInWithoutUserInCatalog: true
+
 
 
 scaffolder: {}

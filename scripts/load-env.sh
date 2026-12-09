@@ -46,6 +46,7 @@ export_from_json() {
   export AZURE_CLIENT_SECRET="$(json_get AZURE_CLIENT_SECRET "$file")"
   export AZURE_TENANT_ID="$(json_get AZURE_TENANT_ID "$file")"
   export AUTH_SESSION_SECRET="$(json_get AUTH_SESSION_SECRET "$file")"
+  export APP_BASE_URL="$(json_get APP_BASE_URL "$file")"
 
   # Jira Cloud needs Base64(email:api_token) in JIRA_TOKEN for Basic auth.
   local jira_basic jira_email jira_api
@@ -88,6 +89,13 @@ export_from_json() {
   if [[ -z "${AUTH_SESSION_SECRET:-}" ]]; then
     export AUTH_SESSION_SECRET="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | xxd -p -c 32)"
   fi
+
+  # Public portal URL (HTTPS). Used for app/backend baseUrl, CORS, Entra return.
+  if [[ -z "${APP_BASE_URL:-}" ]]; then
+    export APP_BASE_URL="https://3.7.151.198"
+  else
+    export APP_BASE_URL="${APP_BASE_URL%/}"
+  fi
 }
 
 export_from_aws() {
@@ -123,6 +131,7 @@ AZURE_CLIENT_ID=${AZURE_CLIENT_ID:-}
 AZURE_CLIENT_SECRET=${AZURE_CLIENT_SECRET:-}
 AZURE_TENANT_ID=${AZURE_TENANT_ID:-}
 AUTH_SESSION_SECRET=${AUTH_SESSION_SECRET:-}
+APP_BASE_URL=${APP_BASE_URL:-}
 EOF
   chmod 600 "$out"
   echo "Wrote $out (mode 600, gitignored)"
@@ -173,6 +182,11 @@ fi
 
 ensure_argocd_url
 ensure_grafana_url
+if [[ -z "${APP_BASE_URL:-}" ]]; then
+  export APP_BASE_URL="https://3.7.151.198"
+else
+  export APP_BASE_URL="${APP_BASE_URL%/}"
+fi
 write_dotenv
 
 echo "Env loaded (lengths only):"
@@ -184,3 +198,4 @@ echo "  GRAFANA_URL=${GRAFANA_URL:-}"
 echo "  GRAFANA_TOKEN=${#GRAFANA_TOKEN}"
 echo "  AZURE_CLIENT_ID=${#AZURE_CLIENT_ID}"
 echo "  AUTH_SESSION_SECRET=${#AUTH_SESSION_SECRET}"
+echo "  APP_BASE_URL=${APP_BASE_URL:-}"
