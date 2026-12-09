@@ -34,23 +34,22 @@ bash scripts/verify-integrations.sh
 bash scripts/start.sh
 ```
 
-### HTTPS + Entra (EC2)
+### HTTPS + Entra
+
+**Preferred (ACM):** TLS on **ALB**, HTTP on EC2 — see [`docs/acm-alb-https.md`](docs/acm-alb-https.md).
 
 ```bash
-# 1) Put certs at e.g. /etc/nginx/ssl/nh44-idp/{fullchain.pem,privkey.pem}
-sudo bash scripts/enable-https.sh 3.7.151.198 /etc/nginx/ssl/nh44-idp
-
-# 2) secrets must include APP_BASE_URL=https://3.7.151.198 (or your DNS)
-#    plus AZURE_CLIENT_ID / AZURE_CLIENT_SECRET / AZURE_TENANT_ID / AUTH_SESSION_SECRET
-
-# 3) Entra App Registration → Web redirect URI (exact):
-#    https://3.7.151.198/api/auth/microsoft/handler/frame
-
+sudo bash scripts/enable-alb-http.sh idp.example.com
+# APP_BASE_URL=https://idp.example.com  in Secrets Manager
 source ./scripts/load-env.sh --aws nh44/backstage
 bash scripts/start.sh
 ```
 
-Open **`https://…/`** → **Microsoft Entra ID** → Catalog → **nh44-idp**.
+ALB :443 uses the **ACM certificate ARN**; target group → EC2 :80.
+
+**Alternative (PEM on nginx):** `scripts/enable-https.sh` + local `fullchain.pem`/`privkey.pem`.
+
+Entra redirect URI (exact): `https://<fqdn>/api/auth/microsoft/handler/frame`
 
 ## Scripts
 
