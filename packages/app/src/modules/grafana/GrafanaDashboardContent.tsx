@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-
 import {
   Box,
   CircularProgress,
@@ -15,6 +14,7 @@ import {
   fetchApiRef,
 } from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
+import { GrafanaPanelImage } from './GrafanaPanelImage';
 
 type GrafanaPanel = {
   id: number;
@@ -261,11 +261,10 @@ export const GrafanaDashboardContent = () => {
                       {panel.title || `Panel ${panel.id}`}
                     </Box>
                     <Box className={classes.panelBody}>
-                      <img
+                      <GrafanaPanelImage
                         className={classes.panelImg}
                         src={renderSrc}
                         alt={panel.title || `Panel ${panel.id}`}
-                        loading="lazy"
                       />
                     </Box>
                   </Box>
