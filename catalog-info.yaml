@@ -7,7 +7,7 @@ metadata:
     github.com/project-slug: tkm-main-org/nh44-backstage-idp
     backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
     backstage.io/techdocs-ref: dir:.
-    jira/project-key: NH44IDP
+    jira/project-key: NH44
     jfrog-artifactory/image-name: nh44-idp
     argocd/app-name: tkm-idp-nh44-dev
     grafana/dashboard-selector: "title == 'NH44 Deployments Pipeline Metrics'"
