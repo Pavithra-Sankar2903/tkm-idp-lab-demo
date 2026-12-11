@@ -1,7 +1,7 @@
 app:
   title: NH44 Internal Developer Portal
   # HTTP only (no TLS on EC2 host). After Entra/Guest login, user returns here.
-  baseUrl: http://3.7.151.198
+  baseUrl: https://dev.devex.nh44.tkm.co.in
   listen:
     host: 0.0.0.0
     port: 3000
@@ -61,7 +61,7 @@ organization:
   name: Toyota Kirloskar Motor
 
 backend:
-  baseUrl: http://3.7.151.198
+  baseUrl: https://dev.devex.nh44.tkm.co.in
   listen:
     host: 0.0.0.0
     port: 7007
@@ -75,7 +75,7 @@ backend:
       - https://*.atlassian.com
       - https://secure.gravatar.com
   cors:
-    origin: http://3.7.151.198
+    origin: https://dev.devex.nh44.tkm.co.in
     methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
     credentials: true
   database:
