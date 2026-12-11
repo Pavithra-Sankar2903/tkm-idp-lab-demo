@@ -1,5 +1,8 @@
 import { createBackend } from '@backstage/backend-defaults';
 import { nh44ScmPlugin } from './plugins/nh44Scm';
+import { normalizeJiraToken } from './jiraToken';
+
+normalizeJiraToken();
 
 const backend = createBackend();
 
