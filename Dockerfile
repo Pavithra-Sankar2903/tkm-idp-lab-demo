@@ -68,6 +68,10 @@ COPY --from=build --chown=node:node /app/examples ./examples
 # TechDocs source for backstage.io/techdocs-ref: dir:.. (resolves to /app)
 COPY --from=build --chown=node:node /app/mkdocs.yml ./
 COPY --from=build --chown=node:node /app/docs ./docs
+COPY --from=build --chown=node:node /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
+# Strip CRLF in case the script was committed from Windows
+RUN sed -i 's/\r$//' ./scripts/docker-entrypoint.sh
 ENV NODE_ENV=production
 EXPOSE 7007
+ENTRYPOINT ["sh", "/app/scripts/docker-entrypoint.sh"]
 CMD ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]
