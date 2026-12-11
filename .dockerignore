@@ -5,6 +5,7 @@
 .vscode
 *.md
 !README.md
+!docs/**
 
 node_modules
 packages/*/dist
