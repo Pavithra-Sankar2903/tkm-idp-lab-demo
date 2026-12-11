@@ -34,6 +34,7 @@ need .yarn/releases
 need examples
 need plugins
 need scripts/build-image.sh
+need scripts/docker-entrypoint.sh
 
 echo
 if [[ "$missing" -ne 0 ]]; then
