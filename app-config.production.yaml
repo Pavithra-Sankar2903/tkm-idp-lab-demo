@@ -1,12 +1,16 @@
+# EKS only (used by the Docker image). EC2/local run from app-config.yaml.
 app:
-  # Public HTTPS URL of the portal (nginx terminates TLS)
-  baseUrl: ${APP_BASE_URL}
+  # Where users open Backstage
+  baseUrl: https://dev.devex.nh44.tkm.co.in
 
 backend:
-  baseUrl: ${APP_BASE_URL}
+  # Backend/API host. Entra redirect URI must be:
+  #   https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
+  baseUrl: https://api-dev.devex.nh44.tkm.co.in
   listen: ':7007'
   cors:
-    origin: ${APP_BASE_URL}
+    # Must equal app.baseUrl
+    origin: https://dev.devex.nh44.tkm.co.in
     methods: [GET, HEAD, PATCH, POST, PUT, DELETE]
     credentials: true
   database:
