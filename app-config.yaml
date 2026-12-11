@@ -150,7 +150,7 @@ confluence:
     type: basic
     email: ${JIRA_EMAIL}
     token: ${JIRA_API_TOKEN}
-  spaces: ['NH44IDP']
+  spaces: ['NH44']
   query: 'type = page'
   maxRequestsPerSecond: 5
 
