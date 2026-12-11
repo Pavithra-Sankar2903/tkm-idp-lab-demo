@@ -1,4 +1,3 @@
-# 10-12-2026 testing the api through build trigger
 # Root multi-stage Dockerfile (provided for CI / gear-shift).
 # Build FROM REPO ROOT only:
 #   docker build -f Dockerfile -t nh44-backstage .
@@ -42,8 +41,12 @@ RUN mkdir -p packages/backend/dist/skeleton packages/backend/dist/bundle \
 # Stage 3 - Production image
 FROM node:24-trixie-slim
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends libsqlite3-dev python3 build-essential && \
+    apt-get install -y --no-install-recommends libsqlite3-dev python3 python3-venv build-essential && \
     rm -rf /var/lib/apt/lists/*
+# TechDocs runs MkDocs in-process (techdocs.generator.runIn: local); Debian blocks system pip, so use a venv
+RUN python3 -m venv /opt/venv && \
+    /opt/venv/bin/pip install --no-cache-dir mkdocs-techdocs-core
+ENV PATH="/opt/venv/bin:$PATH"
 USER node
 WORKDIR /app
 COPY --from=build --chown=node:node /app/.yarn ./.yarn
@@ -56,6 +59,9 @@ COPY --from=build --chown=node:node /app/packages/backend/dist/bundle/ ./
 COPY --from=build --chown=node:node /app/app-config.yaml ./
 COPY --from=build --chown=node:node /app/app-config.production.yaml ./
 COPY --from=build --chown=node:node /app/examples ./examples
+# TechDocs source for backstage.io/techdocs-ref: dir:.. (resolves to /app)
+COPY --from=build --chown=node:node /app/mkdocs.yml ./
+COPY --from=build --chown=node:node /app/docs ./docs
 ENV NODE_ENV=production
 EXPOSE 7007
 CMD ["node", "packages/backend", "--config", "app-config.yaml", "--config", "app-config.production.yaml"]
