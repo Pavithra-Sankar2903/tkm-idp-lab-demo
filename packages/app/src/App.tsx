@@ -13,13 +13,16 @@ import { argoCdFixModule } from './modules/argocd';
 import { githubRepoTreeModule } from './modules/githubRepoTree';
 import { securityInsightsModule } from './modules/securityInsights';
 import { grafanaDashboardModule } from './modules/grafana';
+import { signInModule } from './modules/signIn';
 
 export default createApp({
   features: [
     catalogPlugin,
     navModule,
     homeModule,
-    // PAT-based ScmAuth for GitHub Actions with Guest login
+    // Microsoft Entra ID sign-in page
+    signInModule,
+    // PAT-based ScmAuth for GitHub Actions (works after Entra or with backend token)
     scmAuthModule,
     jfrogArtifactoryPlugin,
     jiraPlugin,
