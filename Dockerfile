@@ -30,8 +30,14 @@ RUN chown -R node:node /app
 USER node
 RUN yarn install --immutable
 COPY --chown=node:node . .
-# Ensure runtime dirs exist even if the CI checkout has no examples/
-RUN mkdir -p examples
+# Ensure runtime dirs exist even if the CI checkout has no examples/ or TechDocs source
+RUN mkdir -p examples docs \
+ && if [ ! -f mkdocs.yml ]; then \
+      printf "site_name: nh44-idp\nnav:\n  - Home: index.md\nplugins:\n  - techdocs-core\n" > mkdocs.yml; \
+    fi \
+ && if [ ! -f docs/index.md ]; then \
+      printf "# NH44 Internal Developer Portal\n" > docs/index.md; \
+    fi
 RUN yarn tsc
 RUN yarn --cwd packages/backend build
 RUN mkdir -p packages/backend/dist/skeleton packages/backend/dist/bundle \
