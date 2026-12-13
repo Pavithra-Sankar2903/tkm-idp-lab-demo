@@ -41,7 +41,7 @@ const backend = createBackend();
 
 backend.add(import('@backstage/plugin-app-backend'));
 backend.add(import('@backstage/plugin-proxy-backend'));
-// GitHub PAT credentials for Actions plugin (Guest login)
+// GitHub PAT credentials for Actions plugin
 backend.add(nh44ScmPlugin);
 
 // scaffolder plugin
@@ -54,10 +54,8 @@ backend.add(
 // techdocs plugin
 backend.add(import('@backstage/plugin-techdocs-backend'));
 
-// auth plugin
+// auth plugin — Microsoft Entra ID (EC2 HTTPS)
 backend.add(import('@backstage/plugin-auth-backend'));
-backend.add(import('@backstage/plugin-auth-backend-module-guest-provider'));
-// Microsoft Entra ID (Azure AD)
 backend.add(import('@backstage/plugin-auth-backend-module-microsoft-provider'));
 
 // catalog plugin

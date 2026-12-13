@@ -7,6 +7,11 @@ app:
     port: 3000
   packages: all
   extensions:
+    # NH44 mockup look: light theme only (custom theme:app/nh44 replaces defaults)
+    - theme:app/dark:
+        disabled: true
+    - theme:app/light:
+        disabled: true
     # GitHub Actions: CI tab on; Overview cards off (ChunkLoadError on yarn start)
     - entity-content:github-actions: true
     - entity-card:github-actions/latest-workflow-run: false
@@ -28,9 +33,10 @@ app:
     - entity-card:grafana/alerts: true
     - entity-card:grafana/overview-dashboard: false
     - entity-content:app/grafana-dashboard: true
+    # Catalog is branded as Applications in the NH44 sidebar
     - page:catalog:
         config:
-          path: /
+          path: /applications
     - home-page-widget:home/toolkit:
         config:
           tools:
@@ -199,9 +205,7 @@ auth:
     secret: ${AUTH_SESSION_SECRET}
   providers:
     # Microsoft Entra ID — Azure App Registration → Web → Redirect URI (exact):
-    #   ${APP_BASE_URL}/api/auth/microsoft/handler/frame
-    #   e.g. https://3.7.151.198/api/auth/microsoft/handler/frame
-    #   local: http://localhost:7007/api/auth/microsoft/handler/frame
+    #   https://3.7.151.198/api/auth/microsoft/handler/frame
     microsoft:
       production:
         clientId: ${AZURE_CLIENT_ID}

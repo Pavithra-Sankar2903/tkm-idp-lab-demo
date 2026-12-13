@@ -20,4 +20,4 @@ echo "1. Copy scripts/secrets.example.json -> scripts/secrets.local.json and fil
 echo "   OR: source ./scripts/load-env.sh --aws <your-secret-id>"
 echo "2. bash scripts/verify-integrations.sh"
 echo "3. bash scripts/start.sh   # or: source scripts/load-env.sh && yarn start"
-echo "4. Open http://3.7.151.198/  (nginx) → Catalog → nh44-idp → JFrog tab"
+echo "4. Open https://3.7.151.198/  (nginx) → Catalog → nh44-idp → JFrog tab"
