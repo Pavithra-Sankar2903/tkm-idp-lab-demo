@@ -10,10 +10,22 @@ import { NavContentBlueprint } from '@backstage/plugin-app-react';
 import { SidebarLogo } from './SidebarLogo';
 import MenuIcon from '@material-ui/icons/Menu';
 import SearchIcon from '@material-ui/icons/Search';
+import DashboardIcon from '@material-ui/icons/Dashboard';
+import AppsIcon from '@material-ui/icons/Apps';
+import AssessmentIcon from '@material-ui/icons/Assessment';
+import LibraryAddIcon from '@material-ui/icons/LibraryAdd';
+import SecurityIcon from '@material-ui/icons/Security';
+import LockIcon from '@material-ui/icons/Lock';
+import HistoryIcon from '@material-ui/icons/History';
+import SettingsIcon from '@material-ui/icons/Settings';
 import { SidebarSearchModal } from '@backstage/plugin-search';
 import { UserSettingsSignInAvatar } from '@backstage/plugin-user-settings';
 import { NotificationsSidebarItem } from '@backstage/plugin-notifications';
 
+/**
+ * NH44 primary nav is hardcoded so items always show.
+ * PageBlueprint pages without a routeRef are skipped by the default nav collector.
+ */
 export const SidebarContent = NavContentBlueprint.make({
   params: {
     component: ({ navItems }) => {
@@ -21,9 +33,19 @@ export const SidebarContent = NavContentBlueprint.make({
         <SidebarItem icon={() => item.icon} to={item.href} text={item.title} />
       ));
 
-      // Skipped items
-      nav.take('page:search'); // Using search modal instead
-      nav.take('page:notifications'); // Using NotificationsSidebarItem manually instead
+      // Consume defaults we replace or render elsewhere
+      nav.take('page:search');
+      nav.take('page:notifications');
+      nav.take('page:catalog'); // shown as Applications below
+      nav.take('page:app/dashboard');
+      nav.take('page:app/applications');
+      nav.take('page:app/scorecard');
+      nav.take('page:app/onboarding');
+      nav.take('page:nh44-onboarding/onboarding');
+      nav.take('page:app/security');
+      nav.take('page:app/access');
+      nav.take('page:app/audit');
+      nav.take('page:app/portal-settings');
 
       return (
         <Sidebar>
@@ -33,10 +55,32 @@ export const SidebarContent = NavContentBlueprint.make({
           </SidebarGroup>
           <SidebarDivider />
           <SidebarGroup label="Menu" icon={<MenuIcon />}>
-            {nav.take('page:home')}
-            {nav.take('page:catalog')}
-            {nav.take('page:scaffolder')}
+            <SidebarItem icon={DashboardIcon} to="/" text="Dashboard" />
+            <SidebarItem
+              icon={AppsIcon}
+              to="/applications"
+              text="Applications"
+            />
+            <SidebarItem
+              icon={AssessmentIcon}
+              to="/scorecard"
+              text="Scorecard"
+            />
+            <SidebarItem
+              icon={LibraryAddIcon}
+              to="/onboarding"
+              text="Onboarding"
+            />
+            <SidebarItem icon={SecurityIcon} to="/security" text="Security" />
+            <SidebarItem icon={LockIcon} to="/access" text="Access" />
+            <SidebarItem icon={HistoryIcon} to="/audit" text="Audit trail" />
+            <SidebarItem
+              icon={SettingsIcon}
+              to="/portal-settings"
+              text="Settings"
+            />
             <SidebarDivider />
+            {nav.take('page:scaffolder')}
             <SidebarScrollWrapper>
               {nav.rest({ sortBy: 'title' })}
             </SidebarScrollWrapper>
@@ -46,7 +90,7 @@ export const SidebarContent = NavContentBlueprint.make({
           <NotificationsSidebarItem />
           <SidebarDivider />
           <SidebarGroup
-            label="Settings"
+            label="Account"
             icon={<UserSettingsSignInAvatar />}
             to="/settings"
           >

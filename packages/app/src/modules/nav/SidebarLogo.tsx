@@ -9,16 +9,27 @@ import { LogoIcon } from './LogoIcon';
 
 const useSidebarLogoStyles = makeStyles({
   root: {
-    width: sidebarConfig.drawerWidthClosed,
+    width: '100%',
     height: 3 * sidebarConfig.logoHeight,
     display: 'flex',
     flexFlow: 'row nowrap',
     alignItems: 'center',
-    marginBottom: -14,
+    padding: '18px 16px',
+    borderBottom: '1px solid #E4E4E7',
+    boxSizing: 'border-box',
+    marginBottom: 4,
+  },
+  rootClosed: {
+    width: sidebarConfig.drawerWidthClosed,
+    justifyContent: 'center',
+    padding: '18px 0',
+    borderBottom: '1px solid #E4E4E7',
   },
   link: {
-    width: sidebarConfig.drawerWidthClosed,
-    marginLeft: 24,
+    display: 'flex',
+    alignItems: 'center',
+    minWidth: 0,
+    color: 'inherit',
   },
 });
 
@@ -27,7 +38,7 @@ export const SidebarLogo = () => {
   const { isOpen } = useSidebarOpenState();
 
   return (
-    <div className={classes.root}>
+    <div className={`${classes.root} ${isOpen ? '' : classes.rootClosed}`}>
       <Link to="/" underline="none" className={classes.link} aria-label="Home">
         {isOpen ? <LogoFull /> : <LogoIcon />}
       </Link>

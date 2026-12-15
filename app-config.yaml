@@ -7,6 +7,11 @@ app:
     port: 3000
   packages: all
   extensions:
+    # NH44 mockup look: light theme only (custom theme:app/nh44 replaces defaults)
+    - theme:app/dark:
+        disabled: true
+    - theme:app/light:
+        disabled: true
     # GitHub Actions: CI tab on; Overview cards off (ChunkLoadError on yarn start)
     - entity-content:github-actions: true
     - entity-card:github-actions/latest-workflow-run: false
