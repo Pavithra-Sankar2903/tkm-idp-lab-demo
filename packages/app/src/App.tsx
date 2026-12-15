@@ -14,13 +14,22 @@ import { githubRepoTreeModule } from './modules/githubRepoTree';
 import { securityInsightsModule } from './modules/securityInsights';
 import { grafanaDashboardModule } from './modules/grafana';
 import { signInModule } from './modules/signIn';
+import { themeModule } from './modules/theme';
+import { portalModule } from './modules/portal';
+import { nh44OnboardingPlugin } from '@internal/plugin-nh44-onboarding';
 
 export default createApp({
   features: [
     catalogPlugin,
     navModule,
     homeModule,
-    // Microsoft Entra ID sign-in page
+    // NH44 mockup primary menus (Coming soon pages)
+    portalModule,
+    // Single + bulk application onboarding
+    nh44OnboardingPlugin,
+    // NH44 light theme (BackStage-Mockup tokens)
+    themeModule,
+    // NH44 sign-in (Microsoft Entra ID)
     signInModule,
     // PAT-based ScmAuth for GitHub Actions (works after Entra or with backend token)
     scmAuthModule,
