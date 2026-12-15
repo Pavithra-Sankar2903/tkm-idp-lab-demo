@@ -28,9 +28,15 @@ app:
     - entity-card:grafana/alerts: true
     - entity-card:grafana/overview-dashboard: false
     - entity-content:app/grafana-dashboard: true
+    # NH44 mockup: light theme only (custom theme:app/nh44 replaces defaults)
+    - theme:app/dark:
+        disabled: true
+    - theme:app/light:
+        disabled: true
+    # Catalog index branded as Applications in the NH44 sidebar
     - page:catalog:
         config:
-          path: /
+          path: /applications
     - home-page-widget:home/toolkit:
         config:
           tools:
