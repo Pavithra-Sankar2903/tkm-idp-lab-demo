@@ -1,4 +1,3 @@
-import React from 'react';
 import { Content, Header, Page, WarningPanel } from '@backstage/core-components';
 import { makeStyles, Typography } from '@material-ui/core';
 
