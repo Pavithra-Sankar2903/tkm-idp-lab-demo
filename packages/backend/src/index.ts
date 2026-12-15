@@ -54,8 +54,9 @@ backend.add(
 // techdocs plugin
 backend.add(import('@backstage/plugin-techdocs-backend'));
 
-// auth plugin — Microsoft Entra ID (EC2 HTTPS)
+// auth plugin — Microsoft Entra ID and Guest (either/or on sign-in page)
 backend.add(import('@backstage/plugin-auth-backend'));
+backend.add(import('@backstage/plugin-auth-backend-module-guest-provider'));
 backend.add(import('@backstage/plugin-auth-backend-module-microsoft-provider'));
 
 // catalog plugin

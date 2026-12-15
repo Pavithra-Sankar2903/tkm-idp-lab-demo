@@ -2,7 +2,7 @@ import { createFrontendModule } from '@backstage/frontend-plugin-api';
 import { SignInPageBlueprint } from '@backstage/plugin-app-react';
 
 /**
- * NH44 mockup-styled sign-in page — Microsoft Entra ID only.
+ * NH44 mockup-styled sign-in page — Microsoft Entra ID or Guest.
  */
 const signInPage = SignInPageBlueprint.make({
   params: {

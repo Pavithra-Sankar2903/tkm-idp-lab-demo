@@ -277,7 +277,7 @@
 .nh44-login-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .nh44-login-btn {

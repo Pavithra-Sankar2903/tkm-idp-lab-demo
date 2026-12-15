@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { UserIdentity } from '@backstage/core-components';
 import {
   SignInPageProps,
+  discoveryApiRef,
   microsoftAuthApiRef,
   useApi,
 } from '@backstage/core-plugin-api';
+import { GuestIdentity } from './guestIdentity';
 import './nh44Login.css';
 
 const SLIDES = [
@@ -63,11 +65,11 @@ const PRIVACY = [
 ];
 
 /**
- * NH44 branded sign-in screen (Siva UI) with Microsoft Entra ID only.
- * Guest is not offered — EKS/production uses Entra.
+ * NH44 branded sign-in screen — Microsoft Entra ID or Guest (either/or).
  */
 export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
   const microsoftAuthApi = useApi(microsoftAuthApiRef);
+  const discoveryApi = useApi(discoveryApiRef);
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,6 +169,19 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
     }
   }, [microsoftAuthApi, onSignInSuccess]);
 
+  const signInGuest = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const guest = new GuestIdentity(discoveryApi);
+      await guest.start();
+      onSignInSuccess(guest);
+    } catch (err: any) {
+      setError(err?.message || String(err));
+      setBusy(false);
+    }
+  }, [discoveryApi, onSignInSuccess]);
+
   const year = new Date().getFullYear();
 
   return (
@@ -242,8 +257,8 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
           </div>
 
           <p className="nh44-login-copy">
-            Sign in with Microsoft Entra ID using your Toyota Kirloskar
-            account. Guest login is not available in this environment.
+            Choose Microsoft Entra ID for your Toyota Kirloskar account, or
+            continue as Guest for lab access.
           </p>
 
           <div className="nh44-login-actions">
@@ -258,12 +273,23 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
               </span>
               {busy ? 'Signing in…' : 'Sign in with Microsoft'}
             </button>
+            <button
+              type="button"
+              className="nh44-login-btn"
+              onClick={signInGuest}
+              disabled={busy}
+            >
+              <span className="nh44-login-btn-mark" aria-hidden="true">
+                G
+              </span>
+              Continue as Guest
+            </button>
           </div>
 
           {error && <p className="nh44-login-error">{error}</p>}
 
           <p className="nh44-login-meta">
-            Azure redirect URI:{' '}
+            Microsoft redirect URI:{' '}
             <code>
               https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
             </code>
