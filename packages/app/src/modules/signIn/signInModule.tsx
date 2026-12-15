@@ -1,25 +1,15 @@
-import { SignInPage } from '@backstage/core-components';
-import { microsoftAuthApiRef } from '@backstage/core-plugin-api';
 import { createFrontendModule } from '@backstage/frontend-plugin-api';
 import { SignInPageBlueprint } from '@backstage/plugin-app-react';
 
 /**
- * Entra ID (Microsoft) sign-in. Guest is not offered on this page —
- * backend guest provider can stay for emergency local overrides only.
+ * NH44 mockup-styled Guest sign-in page.
  */
 const signInPage = SignInPageBlueprint.make({
   params: {
-    loader: async () => props => (
-      <SignInPage
-        {...props}
-        provider={{
-          id: 'microsoft-auth-provider',
-          title: 'Microsoft Entra ID',
-          message: 'Sign in with your Toyota Kirloskar account',
-          apiRef: microsoftAuthApiRef,
-        }}
-      />
-    ),
+    loader: async () => {
+      const { Nh44GuestSignInPage } = await import('./Nh44GuestSignInPage');
+      return props => <Nh44GuestSignInPage {...props} />;
+    },
   },
 });
 
