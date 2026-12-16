@@ -1,10 +1,19 @@
-import { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Content, Header, Page } from '@backstage/core-components';
+import {
+  discoveryApiRef,
+  fetchApiRef,
+  useApi,
+} from '@backstage/core-plugin-api';
 import {
   BULK_CSV_SAMPLE,
   DOMAINS,
   TEMPLATES,
 } from '../data/templates';
+import {
+  buildCatalogInfoYaml,
+  parseGithubRepoUrl,
+} from '../lib/buildCatalogInfoYaml';
 import { useOnboardingStyles } from './styles';
 
 type PathId = 'existing' | 'new' | 'bulk-file' | 'bulk-org' | '';
@@ -16,6 +25,10 @@ type ExistingDraft = {
   repoUrl: string;
   branch: string;
   domain: string;
+  owner: string;
+  jiraProjectKey: string;
+  componentType: string;
+  lifecycle: string;
   assessed: boolean;
 };
 
@@ -132,7 +145,11 @@ const ExistingWizard = ({
   onBack: () => void;
   classes: StyleClasses;
 }) => {
+  const discoveryApi = useApi(discoveryApiRef);
+  const fetchApi = useApi(fetchApiRef);
   const [step, setStep] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [prUrl, setPrUrl] = useState<string | null>(null);
   const [draft, setDraft] = useState<ExistingDraft>({
     name: '',
     description: '',
@@ -140,39 +157,105 @@ const ExistingWizard = ({
     repoUrl: '',
     branch: 'main',
     domain: DOMAINS[0],
+    owner: '',
+    jiraProjectKey: '',
+    componentType: 'service',
+    lifecycle: 'production',
     assessed: false,
   });
   const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const yamlPreview = useMemo(() => buildCatalogInfoYaml(draft), [draft]);
 
   const analyse = () => {
     if (!draft.repoUrl.trim()) {
-      setMessage('Repository URL is required.');
+      setError('Repository URL is required.');
       return;
     }
-    const slug =
-      draft.repoUrl.split('/').filter(Boolean).pop()?.replace(/\.git$/, '') ||
-      'service';
-    setDraft(prev => ({
-      ...prev,
-      name: prev.name || slug,
-      description: prev.description || `${slug} onboarded from GitHub.`,
-      assessed: true,
-    }));
+    if (!parseGithubRepoUrl(draft.repoUrl)) {
+      setError('Repository URL must be a GitHub URL (github.com/owner/repo).');
+      return;
+    }
+    if (!draft.name.trim()) {
+      setError('Application name is required for catalog-info.yaml.');
+      return;
+    }
+    if (!draft.owner.trim()) {
+      setError('Owner is required (Backstage user or group).');
+      return;
+    }
+    setDraft(prev => ({ ...prev, assessed: true }));
+    setError(null);
     setMessage(null);
     setStep(1);
   };
 
-  const finish = () => {
-    setMessage(
-      `Recorded draft for “${draft.name}”. This lab does not create a GitHub remote.`,
-    );
-    setStep(3);
-  };
+  const createCatalogPr = useCallback(async () => {
+    const parsed = parseGithubRepoUrl(draft.repoUrl);
+    if (!parsed) {
+      setError('Invalid GitHub repository URL.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const base = await discoveryApi.getBaseUrl('nh44-scm');
+      const res = await fetchApi.fetch(
+        `${base}/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(
+          parsed.repo,
+        )}/catalog-info/pr`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            content: buildCatalogInfoYaml(draft),
+            baseBranch: draft.branch || 'main',
+            title: `Add catalog-info.yaml for ${draft.name}`,
+            commitMessage: `Add catalog-info.yaml for ${draft.name}`,
+            body: [
+              'Developer-entered Backstage catalog metadata.',
+              '',
+              `- Component: \`${draft.name}\``,
+              `- Domain: ${draft.domain}`,
+              `- Owner: ${draft.owner}`,
+              '',
+              'After merge, the GitHub catalog provider will import this into Applications.',
+            ].join('\n'),
+          }),
+        },
+      );
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+      if (!res.ok) {
+        throw new Error(
+          data?.detail || data?.error || text.slice(0, 300) || res.statusText,
+        );
+      }
+      setPrUrl(data?.prUrl || null);
+      setMessage(
+        data?.updatedExisting
+          ? 'Pull request opened to update catalog-info.yaml.'
+          : 'Pull request opened to add catalog-info.yaml.',
+      );
+      setStep(3);
+    } catch (err: any) {
+      setError(err?.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [discoveryApi, draft, fetchApi]);
 
   return (
     <div className={classes.wizard}>
       <div className={classes.stepper}>
-        {['Repository', 'Assessment', 'Review'].map((label, index) => (
+        {['Catalog details', 'Preview', 'GitHub PR'].map((label, index) => (
           <span
             key={label}
             className={`${classes.step} ${
@@ -197,11 +280,15 @@ const ExistingWizard = ({
 
       {step === 0 && (
         <>
+          <p className={classes.hint}>
+            Enter the catalog-info.yaml fields for this application. On review
+            we create a GitHub pull request with that file.
+          </p>
           <div className={classes.field}>
-            <label>Application name</label>
+            <label>Application name (metadata.name)</label>
             <input
               value={draft.name}
-              placeholder="Filled from the repository name after analysis"
+              placeholder="my-service"
               onChange={e => setDraft({ ...draft, name: e.target.value })}
             />
           </div>
@@ -212,6 +299,14 @@ const ExistingWizard = ({
               onChange={e =>
                 setDraft({ ...draft, description: e.target.value })
               }
+            />
+          </div>
+          <div className={classes.field}>
+            <label>Owner (spec.owner)</label>
+            <input
+              value={draft.owner}
+              placeholder="nd_pavithra or group:platform"
+              onChange={e => setDraft({ ...draft, owner: e.target.value })}
             />
           </div>
           <div className={classes.field}>
@@ -231,14 +326,14 @@ const ExistingWizard = ({
             />
           </div>
           <div className={classes.field}>
-            <label>Branch</label>
+            <label>Base branch for PR</label>
             <input
               value={draft.branch}
               onChange={e => setDraft({ ...draft, branch: e.target.value })}
             />
           </div>
           <div className={classes.field}>
-            <label>Domain</label>
+            <label>Domain (spec.system)</label>
             <select
               value={draft.domain}
               onChange={e => setDraft({ ...draft, domain: e.target.value })}
@@ -250,54 +345,55 @@ const ExistingWizard = ({
               ))}
             </select>
           </div>
+          <div className={classes.field}>
+            <label>Component type (spec.type)</label>
+            <input
+              value={draft.componentType}
+              placeholder="service"
+              onChange={e =>
+                setDraft({ ...draft, componentType: e.target.value })
+              }
+            />
+          </div>
+          <div className={classes.field}>
+            <label>Lifecycle (spec.lifecycle)</label>
+            <input
+              value={draft.lifecycle}
+              placeholder="production"
+              onChange={e => setDraft({ ...draft, lifecycle: e.target.value })}
+            />
+          </div>
+          <div className={classes.field}>
+            <label>Jira project key (optional)</label>
+            <input
+              value={draft.jiraProjectKey}
+              placeholder="NH44IDP"
+              onChange={e =>
+                setDraft({ ...draft, jiraProjectKey: e.target.value })
+              }
+            />
+          </div>
           <div className={classes.actions}>
             <button
               type="button"
               className={`${classes.btn} ${classes.btnPrimary}`}
               onClick={analyse}
             >
-              Analyse
+              Continue to preview
             </button>
           </div>
-          <p className={classes.hint}>
-            Analyse runs a rule-based assessment against the repository metadata
-            you provide. Live GitHub probing can be wired later.
-          </p>
         </>
       )}
 
       {step === 1 && (
         <>
-          <div className={classes.actions}>
-            <span className={classes.pill}>{draft.branch}</span>
-            <span className={classes.pill}>{draft.domain}</span>
-          </div>
-          <div className={classes.check}>
-            <i className={`${classes.dot} ${classes.dotOk}`} />
-            <div>
-              <strong>Repository URL</strong>
-              <div className={classes.hint}>{draft.repoUrl}</div>
-            </div>
-          </div>
-          <div className={classes.check}>
-            <i className={`${classes.dot} ${classes.dotOk}`} />
-            <div>
-              <strong>CI workflow</strong>
-              <div className={classes.hint}>
-                Assumed present for lab draft — confirm in Repository tab after
-                onboarding.
-              </div>
-            </div>
-          </div>
-          <div className={classes.check}>
-            <i className={`${classes.dot} ${classes.dotBad}`} />
-            <div>
-              <strong>catalog-info.yaml</strong>
-              <div className={classes.hint}>
-                Not detected in this draft. Onboarding will propose one.
-              </div>
-            </div>
-          </div>
+          <h3 style={{ margin: 0 }}>catalog-info.yaml preview</h3>
+          <p className={classes.hint}>
+            Confirm the values you entered. Next step opens a GitHub PR.
+          </p>
+          <pre className={classes.mono} style={{ whiteSpace: 'pre-wrap' }}>
+            {yamlPreview}
+          </pre>
           <div className={classes.actions}>
             <button
               type="button"
@@ -319,36 +415,48 @@ const ExistingWizard = ({
 
       {step === 2 && (
         <>
-          <h3 style={{ margin: 0 }}>Review</h3>
+          <h3 style={{ margin: 0 }}>Create GitHub pull request</h3>
           <p className={classes.hint}>
-            <strong>{draft.name}</strong> · {draft.domain}
+            This writes <strong>catalog-info.yaml</strong> on a new branch in{' '}
+            <span className={classes.mono}>{draft.repoUrl}</span> and opens a
+            PR against <strong>{draft.branch || 'main'}</strong>.
           </p>
-          <p className={classes.mono}>{draft.repoUrl}</p>
-          <p className={classes.hint}>{draft.description}</p>
           <div className={classes.actions}>
             <button
               type="button"
               className={`${classes.btn} ${classes.btnGhost}`}
               onClick={() => setStep(1)}
+              disabled={busy}
             >
               Back
             </button>
             <button
               type="button"
               className={`${classes.btn} ${classes.btnPrimary}`}
-              onClick={finish}
+              onClick={createCatalogPr}
+              disabled={busy}
             >
-              Record draft
+              {busy ? 'Creating PR…' : 'Create catalog-info PR'}
             </button>
           </div>
         </>
       )}
 
-      {step === 3 && message && (
-        <div className={`${classes.banner} ${classes.bannerOk}`}>{message}</div>
+      {step === 3 && (
+        <div className={`${classes.banner} ${classes.bannerOk}`}>
+          {message}
+          {prUrl && (
+            <>
+              {' '}
+              <a href={prUrl} target="_blank" rel="noreferrer">
+                Open pull request
+              </a>
+            </>
+          )}
+        </div>
       )}
-      {message && step < 3 && (
-        <div className={`${classes.banner} ${classes.bannerBad}`}>{message}</div>
+      {error && (
+        <div className={`${classes.banner} ${classes.bannerBad}`}>{error}</div>
       )}
     </div>
   );

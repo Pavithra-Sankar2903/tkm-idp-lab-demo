@@ -204,9 +204,6 @@ auth:
   session:
     secret: ${AUTH_SESSION_SECRET}
   providers:
-    # Guest — optional lab / break-glass sign-in (alongside Microsoft)
-    guest:
-      dangerouslyAllowOutsideDevelopment: true
     # Microsoft Entra ID — Azure App Registration → Web → Redirect URI (exact):
     #   https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
     microsoft:

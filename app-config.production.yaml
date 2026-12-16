@@ -26,9 +26,6 @@ auth:
   session:
     secret: ${AUTH_SESSION_SECRET}
   providers:
-    # Guest — optional alongside Microsoft on the branded sign-in page
-    guest:
-      dangerouslyAllowOutsideDevelopment: true
     microsoft:
       production:
         clientId: ${AZURE_CLIENT_ID}

@@ -7,30 +7,11 @@
 #   source ./scripts/load-env.sh --aws arn:aws:secretsmanager:...
 #
 # NEVER commit .env or secrets.local.json
-#
-# Safe to source from bash or zsh. Do not enable nounset/errexit here:
-# those options would stick in an interactive shell, and BASH_SOURCE is
-# unset in zsh (macOS default), which previously resolved the repo to "/".
 
-if [[ -n "${ZSH_VERSION:-}" ]]; then
-  # %x is the file being sourced. Keep this in single quotes so bash does not parse it.
-  eval '_script_path="${(%):-%x}"'
-elif [[ -n "${BASH_VERSION:-}" ]]; then
-  _script_path="${BASH_SOURCE[0]}"
-else
-  _script_path="$0"
-fi
+set -euo pipefail
 
-if [[ -z "${_script_path:-}" ]]; then
-  echo "ERROR: could not locate load-env.sh. Run: source ./scripts/load-env.sh <secrets.json>" >&2
-  return 1 2>/dev/null || exit 1
-fi
-
-_script_dir="$(cd "$(dirname "$_script_path")" && pwd)" || {
-  echo "ERROR: could not resolve directory of ${_script_path}" >&2
-  return 1 2>/dev/null || exit 1
-}
-ROOT_DIR="$(cd "${_script_dir}/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
 
 json_get() {
   local key="$1"
@@ -86,8 +67,7 @@ export_from_json() {
   if [[ -n "$jira_email" && -n "$jira_api" ]]; then
     export JIRA_EMAIL="$jira_email"
     export JIRA_API_TOKEN="$jira_api"
-    # macOS base64 has no -w and wraps at 76 columns; strip newlines either way.
-    export JIRA_TOKEN="$(printf '%s:%s' "$jira_email" "$jira_api" | base64 | tr -d '\n\r')"
+    export JIRA_TOKEN="$(printf '%s:%s' "$jira_email" "$jira_api" | base64 -w 0 2>/dev/null || printf '%s:%s' "$jira_email" "$jira_api" | base64)"
   elif [[ -n "$jira_basic" ]]; then
     export JIRA_TOKEN="$jira_basic"
   fi
@@ -110,17 +90,11 @@ export_from_json() {
     export AUTH_SESSION_SECRET="$(openssl rand -hex 32 2>/dev/null || head -c 32 /dev/urandom | xxd -p -c 32)"
   fi
 
-  # Public portal URL (EC2 HTTPS via nginx).
+  # Public portal URL (HTTPS). Used for app/backend baseUrl, CORS, Entra return.
   if [[ -z "${APP_BASE_URL:-}" ]]; then
     export APP_BASE_URL="https://3.7.151.198"
   else
     export APP_BASE_URL="${APP_BASE_URL%/}"
-  fi
-  # Backend API URL — same origin behind nginx on EC2.
-  if [[ -z "${BACKEND_BASE_URL:-}" ]]; then
-    export BACKEND_BASE_URL="$APP_BASE_URL"
-  else
-    export BACKEND_BASE_URL="${BACKEND_BASE_URL%/}"
   fi
 }
 
@@ -140,10 +114,6 @@ export_from_aws() {
 
 # Write project-root .env (gitignored) so yarn start / systemd can pick it up
 write_dotenv() {
-  if [[ -z "${ROOT_DIR:-}" || ! -f "$ROOT_DIR/package.json" ]]; then
-    echo "ERROR: refusing to write .env; project root not resolved (got: ${ROOT_DIR:-empty})" >&2
-    return 1
-  fi
   local out="$ROOT_DIR/.env"
   umask 077
   cat >"$out" <<EOF
@@ -162,7 +132,6 @@ AZURE_CLIENT_SECRET=${AZURE_CLIENT_SECRET:-}
 AZURE_TENANT_ID=${AZURE_TENANT_ID:-}
 AUTH_SESSION_SECRET=${AUTH_SESSION_SECRET:-}
 APP_BASE_URL=${APP_BASE_URL:-}
-BACKEND_BASE_URL=${BACKEND_BASE_URL:-}
 EOF
   chmod 600 "$out"
   echo "Wrote $out (mode 600, gitignored)"
@@ -194,16 +163,16 @@ ARG="${2:-}"
 if [[ "$MODE" == "--aws" ]]; then
   SECRET_ID="${ARG:-${AWS_SECRET_ID:-nh44/backstage}}"
   echo "Loading secrets from AWS Secrets Manager: $SECRET_ID"
-  export_from_aws "$SECRET_ID" || return 1 2>/dev/null || exit 1
+  export_from_aws "$SECRET_ID"
 elif [[ -n "$MODE" ]]; then
   echo "Loading secrets from file: $MODE"
-  export_from_json "$MODE" || return 1 2>/dev/null || exit 1
+  export_from_json "$MODE"
 elif [[ -f "$ROOT_DIR/scripts/secrets.local.json" ]]; then
   echo "Loading secrets from scripts/secrets.local.json"
-  export_from_json "$ROOT_DIR/scripts/secrets.local.json" || return 1 2>/dev/null || exit 1
+  export_from_json "$ROOT_DIR/scripts/secrets.local.json"
 elif [[ -n "${AWS_SECRET_ID:-}" ]]; then
   echo "Loading secrets from AWS Secrets Manager: $AWS_SECRET_ID"
-  export_from_aws "$AWS_SECRET_ID" || return 1 2>/dev/null || exit 1
+  export_from_aws "$AWS_SECRET_ID"
 else
   echo "Usage:" >&2
   echo "  source ./scripts/load-env.sh ./scripts/secrets.local.json" >&2
@@ -218,13 +187,7 @@ if [[ -z "${APP_BASE_URL:-}" ]]; then
 else
   export APP_BASE_URL="${APP_BASE_URL%/}"
 fi
-if [[ -z "${BACKEND_BASE_URL:-}" ]]; then
-  export BACKEND_BASE_URL="$APP_BASE_URL"
-else
-  export BACKEND_BASE_URL="${BACKEND_BASE_URL%/}"
-fi
-write_dotenv || return 1 2>/dev/null || exit 1
-unset _script_path _script_dir
+write_dotenv
 
 echo "Env loaded (lengths only):"
 echo "  GITHUB_TOKEN=${#GITHUB_TOKEN}"
@@ -236,4 +199,3 @@ echo "  GRAFANA_TOKEN=${#GRAFANA_TOKEN}"
 echo "  AZURE_CLIENT_ID=${#AZURE_CLIENT_ID}"
 echo "  AUTH_SESSION_SECRET=${#AUTH_SESSION_SECRET}"
 echo "  APP_BASE_URL=${APP_BASE_URL:-}"
-echo "  BACKEND_BASE_URL=${BACKEND_BASE_URL:-}"
