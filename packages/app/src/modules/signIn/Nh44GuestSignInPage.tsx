@@ -63,8 +63,7 @@ const PRIVACY = [
 ];
 
 /**
- * NH44 branded sign-in screen (Siva UI) with Microsoft Entra ID only.
- * Guest is not offered — EKS/production uses Entra.
+ * NH44 branded sign-in screen — Microsoft Entra ID only.
  */
 export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
   const microsoftAuthApi = useApi(microsoftAuthApiRef);
@@ -243,7 +242,7 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
 
           <p className="nh44-login-copy">
             Sign in with Microsoft Entra ID using your Toyota Kirloskar
-            account. Guest login is not available in this environment.
+            account.
           </p>
 
           <div className="nh44-login-actions">
@@ -263,7 +262,7 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
           {error && <p className="nh44-login-error">{error}</p>}
 
           <p className="nh44-login-meta">
-            Azure redirect URI:{' '}
+            Microsoft redirect URI:{' '}
             <code>
               https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
             </code>

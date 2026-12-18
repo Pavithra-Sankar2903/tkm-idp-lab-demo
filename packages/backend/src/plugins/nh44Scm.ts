@@ -21,6 +21,7 @@ export const nh44ScmPlugin = createBackendPlugin({
       async init({ httpRouter, config, logger, httpAuth }) {
         // Express Request types can diverge across duplicate @types/express copies in Docker builds.
         const router: express.Router = express.Router();
+        router.use(express.json({ limit: '200kb' }));
 
         // CodeQL js/missing-rate-limiting — cap expensive GitHub API proxy traffic
         const limiter = rateLimit({
@@ -249,6 +250,203 @@ export const nh44ScmPlugin = createBackendPlugin({
           }
         });
 
+        /**
+         * Create/update catalog-info.yaml on a new branch and open a GitHub PR.
+         * Body: { content, baseBranch?, title?, body?, commitMessage? }
+         */
+        router.post(
+          '/repos/:owner/:repo/catalog-info/pr',
+          async (req, res) => {
+            await requireAuth(req);
+            const token = resolveGithubToken();
+            if (!token) {
+              res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+              return;
+            }
+
+            const { owner, repo } = req.params;
+            const content = String(req.body?.content || '');
+            if (!content.trim() || !content.includes('kind: Component')) {
+              res.status(400).json({
+                error: 'content must be a catalog-info.yaml Component document',
+              });
+              return;
+            }
+
+            const baseBranch =
+              String(req.body?.baseBranch || '').trim() || 'main';
+            const branchName = `backstage/catalog-info-${Date.now()}`;
+            const commitMessage =
+              String(req.body?.commitMessage || '').trim() ||
+              'Add catalog-info.yaml for Backstage';
+            const prTitle =
+              String(req.body?.title || '').trim() ||
+              'Add Backstage catalog-info.yaml';
+            const prBody =
+              String(req.body?.body || '').trim() ||
+              'Adds catalog-info.yaml so this service appears in the NH44 Applications catalog.';
+
+            const ghJson = async (
+              apiPath: string,
+              init?: RequestInit,
+            ): Promise<{
+              ok: boolean;
+              status: number;
+              data: any;
+              text: string;
+            }> => {
+              const method = init?.method || 'GET';
+              const url = apiPath.startsWith('http')
+                ? apiPath
+                : `https://api.github.com${apiPath}`;
+              const typedRes = await fetch(url, {
+                ...init,
+                method,
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  Accept: 'application/vnd.github+json',
+                  'X-GitHub-Api-Version': '2022-11-28',
+                  'User-Agent': 'NH44-Backstage-IDP',
+                  ...(method !== 'GET'
+                    ? { 'Content-Type': 'application/json' }
+                    : {}),
+                  ...(init?.headers || {}),
+                },
+              });
+              const text = await typedRes.text();
+              let data: any = null;
+              try {
+                data = JSON.parse(text);
+              } catch {
+                data = null;
+              }
+              return {
+                ok: typedRes.ok,
+                status: typedRes.status,
+                data,
+                text,
+              };
+            };
+
+            try {
+              const ref = await ghJson(
+                `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                  repo,
+                )}/git/ref/heads/${encodeURIComponent(baseBranch)}`,
+              );
+              if (!ref.ok) {
+                res.status(ref.status).json({
+                  error: `Cannot read base branch "${baseBranch}"`,
+                  detail: sanitizeGithubDetail(ref.text),
+                });
+                return;
+              }
+              const baseSha = ref.data?.object?.sha as string;
+              if (!baseSha) {
+                res.status(502).json({ error: 'Base branch SHA missing' });
+                return;
+              }
+
+              const newRef = await ghJson(
+                `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                  repo,
+                )}/git/refs`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    ref: `refs/heads/${branchName}`,
+                    sha: baseSha,
+                  }),
+                },
+              );
+              if (!newRef.ok) {
+                res.status(newRef.status).json({
+                  error: 'Failed to create branch',
+                  detail: sanitizeGithubDetail(newRef.text),
+                });
+                return;
+              }
+
+              // If catalog-info.yaml already exists on base, include sha to update
+              const existing = await ghJson(
+                `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                  repo,
+                )}/contents/catalog-info.yaml?ref=${encodeURIComponent(
+                  baseBranch,
+                )}`,
+              );
+              const existingSha =
+                existing.ok && existing.data?.sha
+                  ? String(existing.data.sha)
+                  : undefined;
+
+              const putBody: Record<string, string> = {
+                message: commitMessage,
+                content: Buffer.from(content, 'utf8').toString('base64'),
+                branch: branchName,
+              };
+              if (existingSha) {
+                putBody.sha = existingSha;
+              }
+
+              const put = await ghJson(
+                `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                  repo,
+                )}/contents/catalog-info.yaml`,
+                {
+                  method: 'PUT',
+                  body: JSON.stringify(putBody),
+                },
+              );
+              if (!put.ok) {
+                res.status(put.status).json({
+                  error: 'Failed to write catalog-info.yaml',
+                  detail: sanitizeGithubDetail(put.text),
+                });
+                return;
+              }
+
+              const pull = await ghJson(
+                `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
+                  repo,
+                )}/pulls`,
+                {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    title: prTitle,
+                    head: branchName,
+                    base: baseBranch,
+                    body: prBody,
+                  }),
+                },
+              );
+              if (!pull.ok) {
+                res.status(pull.status).json({
+                  error: 'File committed but failed to open PR',
+                  detail: sanitizeGithubDetail(pull.text),
+                  branch: branchName,
+                });
+                return;
+              }
+
+              logger.info(
+                `Opened catalog-info PR for ${owner}/${repo}: ${pull.data?.html_url}`,
+              );
+              res.status(201).json({
+                prUrl: pull.data?.html_url,
+                prNumber: pull.data?.number,
+                branch: branchName,
+                updatedExisting: Boolean(existingSha),
+              });
+            } catch (err: any) {
+              res.status(502).json({
+                error: 'Failed to create catalog-info PR',
+                detail: err?.message || String(err),
+              });
+            }
+          },
+        );
+
         // File content by blob SHA — avoids Zscaler blocking URLs with ".git*" paths
         router.get('/repos/:owner/:repo/blobs/:sha', async (req, res) => {
           await requireAuth(req);
@@ -289,7 +487,7 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         httpRouter.use(router as any);
         logger.info(
-          'NH44 SCM ready: credentials, repo, contents, tree, blobs endpoints',
+          'NH44 SCM ready: credentials, repo, contents, tree, blobs, catalog-info PR',
         );
       },
     });
