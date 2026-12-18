@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Content, Header, Page } from '@backstage/core-components';
 import {
   discoveryApiRef,
@@ -52,6 +52,31 @@ type BulkRow = {
 };
 
 type StyleClasses = ReturnType<typeof useOnboardingStyles>;
+
+type RepoCheck = {
+  label: string;
+  status: 'ok' | 'warn' | 'bad';
+  detail: string;
+};
+
+/** spec.owner without a kind defaults to Group in Backstage. */
+function parseOwnerRef(ref: string) {
+  const match = ref.match(/^(?:([\w-]+):)?(?:([\w-]+)\/)?(.+)$/);
+  return {
+    kind: (match?.[1] || 'group').toLowerCase(),
+    namespace: match?.[2] || 'default',
+    name: match?.[3] || ref,
+  };
+}
+
+function catalogErrorText(text: string, fallback: string) {
+  try {
+    const data = JSON.parse(text);
+    return data?.error?.message || data?.detail || data?.message || fallback;
+  } catch {
+    return text.slice(0, 300) || fallback;
+  }
+}
 
 function slugify(value: string) {
   return value
@@ -150,6 +175,11 @@ const ExistingWizard = ({
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [prUrl, setPrUrl] = useState<string | null>(null);
+  // check = ask for repo, found = catalog-info.yaml exists, missing = build + PR
+  const [mode, setMode] = useState<'check' | 'found' | 'missing'>('check');
+  const [foundYaml, setFoundYaml] = useState('');
+  const [registered, setRegistered] = useState(false);
+  const [checks, setChecks] = useState<RepoCheck[]>([]);
   const [draft, setDraft] = useState<ExistingDraft>({
     name: '',
     description: '',
@@ -252,16 +282,230 @@ const ExistingWizard = ({
     }
   }, [discoveryApi, draft, fetchApi]);
 
+  /** Dry-run the file through the real catalog, then check key annotations. */
+  const validateCatalogFile = useCallback(
+    async (
+      repo: { owner: string; repo: string },
+      branch: string,
+    ): Promise<RepoCheck[]> => {
+      const results: RepoCheck[] = [];
+      const catalogBase = await discoveryApi.getBaseUrl('catalog');
+      const target = `https://github.com/${repo.owner}/${repo.repo}/blob/${branch}/catalog-info.yaml`;
+      const dryRes = await fetchApi.fetch(
+        `${catalogBase}/locations?dryRun=true`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ type: 'url', target }),
+        },
+      );
+      const dryText = await dryRes.text();
+      if (!dryRes.ok) {
+        results.push({
+          label: 'catalog-info.yaml',
+          status: 'bad',
+          detail: catalogErrorText(
+            dryText,
+            `Catalog validation failed (${dryRes.status}).`,
+          ),
+        });
+        return results;
+      }
+
+      const dry = JSON.parse(dryText);
+      const entities: any[] = (dry.entities || []).filter(
+        (e: any) => e.kind !== 'Location',
+      );
+      const entity =
+        entities.find(e => e.kind === 'Component') || entities[0] || null;
+      if (!entity) {
+        results.push({
+          label: 'catalog-info.yaml',
+          status: 'bad',
+          detail: 'File parsed but contains no catalog entities.',
+        });
+        return results;
+      }
+      results.push({
+        label: 'catalog-info.yaml',
+        status: 'ok',
+        detail: `Valid · ${entities
+          .map(e => `${e.kind}:${e.metadata.name}`)
+          .join(', ')}${dry.exists ? ' · already registered' : ''}`,
+      });
+
+      const expected = `${repo.owner}/${repo.repo}`.toLowerCase();
+      const annotations = entity.metadata?.annotations || {};
+      const slug = annotations['github.com/project-slug'];
+      results.push(
+        !slug
+          ? {
+              label: 'github.com/project-slug',
+              status: 'warn',
+              detail: `Missing. Add "github.com/project-slug: ${repo.owner}/${repo.repo}".`,
+            }
+          : slug.toLowerCase() === expected
+          ? { label: 'github.com/project-slug', status: 'ok', detail: slug }
+          : {
+              label: 'github.com/project-slug',
+              status: 'warn',
+              detail: `"${slug}" does not match ${repo.owner}/${repo.repo}.`,
+            },
+      );
+
+      const source = annotations['backstage.io/source-location'];
+      if (source && !String(source).toLowerCase().includes(`github.com/${expected}`)) {
+        results.push({
+          label: 'backstage.io/source-location',
+          status: 'warn',
+          detail: `Points to another repository: ${source}`,
+        });
+      }
+
+      const owner = entity.spec?.owner ? String(entity.spec.owner) : '';
+      if (!owner) {
+        results.push({
+          label: 'spec.owner',
+          status: 'bad',
+          detail: 'Missing spec.owner.',
+        });
+      } else {
+        const ref = parseOwnerRef(owner);
+        const ownerRes = await fetchApi.fetch(
+          `${catalogBase}/entities/by-name/${encodeURIComponent(
+            ref.kind,
+          )}/${encodeURIComponent(ref.namespace)}/${encodeURIComponent(
+            ref.name,
+          )}`,
+        );
+        results.push(
+          ownerRes.ok
+            ? { label: 'spec.owner', status: 'ok', detail: owner }
+            : {
+                label: 'spec.owner',
+                status: 'warn',
+                detail: `"${owner}" is not in the catalog. Add the user on the Access page or use an existing group.`,
+              },
+        );
+      }
+      return results;
+    },
+    [discoveryApi, fetchApi],
+  );
+
+  /** Look for catalog-info.yaml in the repo root on the chosen branch. */
+  const checkRepo = useCallback(async () => {
+    const parsed = parseGithubRepoUrl(draft.repoUrl);
+    if (!parsed) {
+      setError('Repository URL must be a GitHub URL (github.com/owner/repo).');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const base = await discoveryApi.getBaseUrl('nh44-scm');
+      const ref = encodeURIComponent(draft.branch.trim() || 'main');
+      const res = await fetchApi.fetch(
+        `${base}/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(
+          parsed.repo,
+        )}/contents?path=catalog-info.yaml&ref=${ref}`,
+      );
+      if (res.status === 404) {
+        setMode('missing');
+        return;
+      }
+      const text = await res.text();
+      let data: any = null;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
+      }
+      if (!res.ok) {
+        throw new Error(
+          data?.detail || data?.error || text.slice(0, 300) || res.statusText,
+        );
+      }
+      const b64 = String(data?.content || '').replace(/\s/g, '');
+      const yaml = b64
+        ? new TextDecoder().decode(
+            Uint8Array.from(atob(b64), c => c.charCodeAt(0)),
+          )
+        : '';
+      setFoundYaml(yaml);
+      setRegistered(false);
+      setChecks(await validateCatalogFile(parsed, draft.branch.trim() || 'main'));
+      setMode('found');
+    } catch (err: any) {
+      setError(err?.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [discoveryApi, draft.branch, draft.repoUrl, fetchApi, validateCatalogFile]);
+
+  /** Register the existing catalog-info.yaml as a catalog location. */
+  const registerLocation = useCallback(async () => {
+    const parsed = parseGithubRepoUrl(draft.repoUrl);
+    if (!parsed) {
+      setError('Invalid GitHub repository URL.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const base = await discoveryApi.getBaseUrl('catalog');
+      const branch = draft.branch.trim() || 'main';
+      const target = `https://github.com/${parsed.owner}/${parsed.repo}/blob/${branch}/catalog-info.yaml`;
+      const res = await fetchApi.fetch(`${base}/locations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'url', target }),
+      });
+      const text = await res.text();
+      if (res.status === 409) {
+        setMessage('This application is already registered in the catalog.');
+        setRegistered(true);
+        return;
+      }
+      if (!res.ok) {
+        let detail = text.slice(0, 300);
+        try {
+          const parsedErr = JSON.parse(text);
+          detail = parsedErr?.error?.message || parsedErr?.message || detail;
+        } catch {
+          // keep raw text
+        }
+        throw new Error(detail || res.statusText);
+      }
+      setMessage('Registered. The application will appear under Applications.');
+      setRegistered(true);
+    } catch (err: any) {
+      setError(err?.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [discoveryApi, draft.branch, draft.repoUrl, fetchApi]);
+
+  const hasBlockingCheck = checks.some(c => c.status === 'bad');
+
+  const stepLabels =
+    mode === 'missing'
+      ? ['Catalog details', 'Preview', 'GitHub PR']
+      : ['Repository', 'Register'];
+  const activeStep = mode === 'missing' ? step : registered ? 1 : 0;
+
   return (
     <div className={classes.wizard}>
       <div className={classes.stepper}>
-        {['Catalog details', 'Preview', 'GitHub PR'].map((label, index) => (
+        {stepLabels.map((label, index) => (
           <span
             key={label}
             className={`${classes.step} ${
-              index === step
+              index === activeStep
                 ? classes.stepOn
-                : index < step
+                : index < activeStep
                 ? classes.stepDone
                 : ''
             }`}
@@ -278,11 +522,114 @@ const ExistingWizard = ({
         All onboarding paths
       </button>
 
-      {step === 0 && (
+      {mode === 'check' && (
         <>
           <p className={classes.hint}>
-            Enter the catalog-info.yaml fields for this application. On review
-            we create a GitHub pull request with that file.
+            Enter the GitHub repository. If it already has a{' '}
+            <strong>catalog-info.yaml</strong> in the root, we register it
+            directly. If not, you can enter the details and we open a PR.
+          </p>
+          <div className={classes.field}>
+            <label>Repository URL</label>
+            <input
+              value={draft.repoUrl}
+              placeholder="https://github.com/tkm-main-org/your-service"
+              onChange={e => setDraft({ ...draft, repoUrl: e.target.value })}
+            />
+          </div>
+          <div className={classes.field}>
+            <label>Branch</label>
+            <input
+              value={draft.branch}
+              onChange={e => setDraft({ ...draft, branch: e.target.value })}
+            />
+          </div>
+          <div className={classes.actions}>
+            <button
+              type="button"
+              className={`${classes.btn} ${classes.btnPrimary}`}
+              onClick={checkRepo}
+              disabled={busy || !draft.repoUrl.trim()}
+            >
+              {busy ? 'Checking…' : 'Check repository'}
+            </button>
+          </div>
+        </>
+      )}
+
+      {mode === 'found' && (
+        <>
+          <div className={classes.hint}>
+            {draft.repoUrl} · {draft.branch || 'main'}
+          </div>
+          {checks.map(check => (
+            <div key={check.label} className={classes.check}>
+              <i
+                className={`${classes.dot} ${
+                  check.status === 'ok'
+                    ? classes.dotOk
+                    : check.status === 'bad'
+                    ? classes.dotBad
+                    : ''
+                }`}
+              />
+              <div>
+                <strong>{check.label}</strong>
+                <div className={classes.hint}>{check.detail}</div>
+              </div>
+            </div>
+          ))}
+          {hasBlockingCheck && (
+            <p className={classes.hint}>
+              Fix the items marked red in GitHub, then click Re-check.
+            </p>
+          )}
+          {foundYaml && (
+            <pre className={classes.mono} style={{ whiteSpace: 'pre-wrap' }}>
+              {foundYaml}
+            </pre>
+          )}
+          {!registered && (
+            <div className={classes.actions}>
+              <button
+                type="button"
+                className={`${classes.btn} ${classes.btnGhost}`}
+                onClick={() => setMode('check')}
+                disabled={busy}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                className={`${classes.btn} ${classes.btnGhost}`}
+                onClick={checkRepo}
+                disabled={busy}
+              >
+                Re-check
+              </button>
+              <button
+                type="button"
+                className={`${classes.btn} ${classes.btnPrimary}`}
+                onClick={registerLocation}
+                disabled={busy || hasBlockingCheck}
+              >
+                {busy ? 'Registering…' : 'Register in catalog'}
+              </button>
+            </div>
+          )}
+          {registered && message && (
+            <div className={`${classes.banner} ${classes.bannerOk}`}>
+              {message} <a href="/applications">Open Applications</a>
+            </div>
+          )}
+        </>
+      )}
+
+      {mode === 'missing' && step === 0 && (
+        <>
+          <p className={classes.hint}>
+            No catalog-info.yaml found in the repository root. Enter the fields
+            below and we create a GitHub pull request with that file.
           </p>
           <div className={classes.field}>
             <label>Application name (metadata.name)</label>
@@ -374,6 +721,13 @@ const ExistingWizard = ({
             />
           </div>
           <div className={classes.actions}>
+            <button
+              type="button"
+              className={`${classes.btn} ${classes.btnGhost}`}
+              onClick={() => setMode('check')}
+            >
+              Back
+            </button>
             <button
               type="button"
               className={`${classes.btn} ${classes.btnPrimary}`}
