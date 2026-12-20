@@ -54,9 +54,11 @@ backend.add(
 // techdocs plugin
 backend.add(import('@backstage/plugin-techdocs-backend'));
 
-// auth plugin — Microsoft Entra ID only
+// auth plugin — Microsoft Entra ID; Guest is only active when
+// auth.providers.guest is set (app-config.local.yaml on localhost, never in EKS)
 backend.add(import('@backstage/plugin-auth-backend'));
 backend.add(import('@backstage/plugin-auth-backend-module-microsoft-provider'));
+backend.add(import('@backstage/plugin-auth-backend-module-guest-provider'));
 
 // catalog plugin
 backend.add(import('@backstage/plugin-catalog-backend'));

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { UserIdentity } from '@backstage/core-components';
 import {
   SignInPageProps,
+  configApiRef,
+  discoveryApiRef,
   microsoftAuthApiRef,
   useApi,
 } from '@backstage/core-plugin-api';
+import { GuestIdentity } from './guestIdentity';
 import './nh44Login.css';
 
 const SLIDES = [
@@ -63,10 +66,16 @@ const PRIVACY = [
 ];
 
 /**
- * NH44 branded sign-in screen — Microsoft Entra ID only.
+ * NH44 branded sign-in — Microsoft Entra ID; Guest only when configured (localhost).
  */
 export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
   const microsoftAuthApi = useApi(microsoftAuthApiRef);
+  const discoveryApi = useApi(discoveryApiRef);
+  const configApi = useApi(configApiRef);
+  const guestEnabled = useMemo(
+    () => Boolean(configApi.getOptionalConfig('auth.providers.guest')),
+    [configApi],
+  );
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -166,6 +175,19 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
     }
   }, [microsoftAuthApi, onSignInSuccess]);
 
+  const signInGuest = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const guest = new GuestIdentity(discoveryApi);
+      await guest.start();
+      onSignInSuccess(guest);
+    } catch (err: any) {
+      setError(err?.message || String(err));
+      setBusy(false);
+    }
+  }, [discoveryApi, onSignInSuccess]);
+
   const year = new Date().getFullYear();
 
   return (
@@ -241,8 +263,9 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
           </div>
 
           <p className="nh44-login-copy">
-            Sign in with Microsoft Entra ID using your Toyota Kirloskar
-            account.
+            {guestEnabled
+              ? 'Sign in with Microsoft Entra ID, or continue as Guest for local UI testing.'
+              : 'Sign in with Microsoft Entra ID using your Toyota Kirloskar account.'}
           </p>
 
           <div className="nh44-login-actions">
@@ -257,16 +280,22 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
               </span>
               {busy ? 'Signing in…' : 'Sign in with Microsoft'}
             </button>
+            {guestEnabled && (
+              <button
+                type="button"
+                className="nh44-login-btn"
+                onClick={signInGuest}
+                disabled={busy}
+              >
+                <span className="nh44-login-btn-mark" aria-hidden="true">
+                  G
+                </span>
+                Continue as Guest
+              </button>
+            )}
           </div>
 
           {error && <p className="nh44-login-error">{error}</p>}
-
-          <p className="nh44-login-meta">
-            Microsoft redirect URI:{' '}
-            <code>
-              https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
-            </code>
-          </p>
 
           <footer className="nh44-login-legal">
             <div className="nh44-login-legal-links">
