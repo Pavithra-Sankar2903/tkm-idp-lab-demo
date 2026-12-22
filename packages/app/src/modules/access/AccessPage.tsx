@@ -12,7 +12,7 @@ import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { useApi } from '@backstage/core-plugin-api';
 import type { Entity } from '@backstage/catalog-model';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { ADMIN_GROUP_REF, ADMIN_USER_REF } from './roles';
+import { ADMIN_GROUP_REF } from './roles';
 import { useNh44Access } from './useNh44Access';
 
 type AccessRow = {
@@ -33,10 +33,7 @@ function roleForUser(entity: Entity): string {
   const name = entity.metadata.name;
   const memberOf = (entity.spec as { memberOf?: string[] } | undefined)
     ?.memberOf;
-  if (
-    `user:default/${name}` === ADMIN_USER_REF ||
-    memberOf?.includes('admins')
-  ) {
+  if (name === 'nd_pavithra' || memberOf?.includes('admins')) {
     return 'Admin';
   }
   if (name === 'guest') {

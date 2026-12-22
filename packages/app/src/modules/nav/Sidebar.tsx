@@ -41,9 +41,9 @@ export const SidebarContent = NavContentBlueprint.make({
       // Consume defaults we replace or render elsewhere
       nav.take('page:search');
       nav.take('page:notifications');
-      nav.take('page:catalog'); // shown as Applications below
+      nav.take('page:catalog'); // default catalog index is replaced
       nav.take('page:app/dashboard');
-      nav.take('page:app/applications');
+      nav.take('page:app/applications'); // shown as Applications below
       nav.take('page:app/scorecard');
       nav.take('page:app/onboarding');
       nav.take('page:nh44-onboarding/onboarding');

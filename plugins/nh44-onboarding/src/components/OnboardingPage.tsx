@@ -1220,9 +1220,6 @@ const BulkOrgWizard = ({
   );
 };
 
-const ADMIN_GROUP_REF = 'group:default/admins';
-const ADMIN_USER_REF = 'user:default/nd_pavithra';
-
 /** NH44 onboarding entry — path chooser + single/bulk wizards. */
 export const OnboardingPage = () => {
   const classes = useOnboardingStyles();
@@ -1239,9 +1236,13 @@ export const OnboardingPage = () => {
         if (cancelled) {
           return;
         }
+        const userName = identity.userEntityRef.split('/').pop()?.toLowerCase();
         const admin =
-          identity.userEntityRef === ADMIN_USER_REF ||
-          (identity.ownershipEntityRefs ?? []).includes(ADMIN_GROUP_REF);
+          userName === 'nd_pavithra' ||
+          (identity.ownershipEntityRefs ?? []).some(ref => {
+            const name = ref.split('/').pop()?.toLowerCase();
+            return name === 'nd_pavithra' || name === 'admins';
+          });
         setIsAdmin(admin);
       })
       .finally(() => {

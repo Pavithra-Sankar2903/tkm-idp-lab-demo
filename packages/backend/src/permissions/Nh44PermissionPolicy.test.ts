@@ -36,6 +36,12 @@ describe('isNh44Admin', () => {
         ownershipEntityRefs: [ADMIN_GROUP_REF],
       }),
     ).toBe(true);
+    expect(
+      isNh44Admin({
+        userEntityRef: 'user:production/nd_pavithra',
+        ownershipEntityRefs: ['user:production/nd_pavithra'],
+      }),
+    ).toBe(true);
   });
 
   it('does not treat application owners as admin', () => {

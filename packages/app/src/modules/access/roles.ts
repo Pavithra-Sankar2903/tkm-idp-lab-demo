@@ -4,6 +4,27 @@ export const ADMIN_GROUP_REF = 'group:default/admins';
 /** Catalog user that is the NH44 portal administrator. */
 export const ADMIN_USER_REF = 'user:default/nd_pavithra';
 
+const ADMIN_USER_NAME = 'nd_pavithra';
+const ADMIN_GROUP_NAME = 'admins';
+
+/** Return the entity name from a Backstage ref, ignoring kind and namespace. */
+function entityName(ref?: string): string | undefined {
+  if (!ref) {
+    return undefined;
+  }
+  const slash = ref.lastIndexOf('/');
+  return (slash >= 0 ? ref.slice(slash + 1) : ref).toLowerCase();
+}
+
+/** Return the entity kind from a Backstage ref such as user:default/name. */
+function entityKind(ref?: string): string | undefined {
+  if (!ref) {
+    return undefined;
+  }
+  const colon = ref.indexOf(':');
+  return (colon >= 0 ? ref.slice(0, colon) : 'user').toLowerCase();
+}
+
 /** True when the signed-in identity is the portal admin. */
 export function isNh44Admin(identity?: {
   userEntityRef?: string;
@@ -12,8 +33,20 @@ export function isNh44Admin(identity?: {
   if (!identity) {
     return false;
   }
-  if (identity.userEntityRef === ADMIN_USER_REF) {
+
+  if (
+    entityKind(identity.userEntityRef) === 'user' &&
+    entityName(identity.userEntityRef) === ADMIN_USER_NAME
+  ) {
     return true;
   }
-  return (identity.ownershipEntityRefs ?? []).includes(ADMIN_GROUP_REF);
+
+  return (identity.ownershipEntityRefs ?? []).some(ref => {
+    const kind = entityKind(ref);
+    const name = entityName(ref);
+    return (
+      (kind === 'user' && name === ADMIN_USER_NAME) ||
+      (kind === 'group' && name === ADMIN_GROUP_NAME)
+    );
+  });
 }

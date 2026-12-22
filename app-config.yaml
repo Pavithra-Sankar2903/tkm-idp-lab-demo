@@ -33,10 +33,9 @@ app:
         disabled: true
     - theme:app/light:
         disabled: true
-    # Catalog index branded as Applications in the NH44 sidebar
+    # Default catalog index is replaced by the NH44 Applications page
     - page:catalog:
-        config:
-          path: /applications
+        disabled: true
     # Default scaffolder page is replaced by the admin-only Create page
     - page:scaffolder:
         disabled: true
