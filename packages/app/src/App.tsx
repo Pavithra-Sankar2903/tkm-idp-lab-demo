@@ -29,7 +29,7 @@ export default createApp({
     nh44OnboardingPlugin,
     // NH44 light theme (BackStage-Mockup tokens)
     themeModule,
-    // NH44 sign-in (Microsoft Entra ID)
+    // NH44 sign-in (guest locally, Microsoft Entra ID in production)
     signInModule,
     // PAT-based ScmAuth for GitHub Actions (works after Entra or with backend token)
     scmAuthModule,

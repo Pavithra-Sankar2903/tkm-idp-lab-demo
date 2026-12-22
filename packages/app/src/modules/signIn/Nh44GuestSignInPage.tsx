@@ -2,9 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { UserIdentity } from '@backstage/core-components';
 import {
   SignInPageProps,
+  configApiRef,
+  discoveryApiRef,
   microsoftAuthApiRef,
   useApi,
+  type BackstageIdentityApi,
+  type ProfileInfoApi,
+  type SessionApi,
 } from '@backstage/core-plugin-api';
+import {
+  hasGuestSignedIn,
+  markGuestSignedIn,
+  startGuestSession,
+} from './guestSession';
 import './nh44Login.css';
 
 const SLIDES = [
@@ -62,11 +72,41 @@ const PRIVACY = [
   'Clearing browser storage ends the local session.',
 ];
 
+type SignInAuthApi = BackstageIdentityApi & ProfileInfoApi & SessionApi;
+
 /**
- * NH44 branded sign-in screen — Microsoft Entra ID only.
+ * Completes Backstage sign-in from an auth API identity + profile pair.
+ */
+async function completeSignIn(
+  authApi: SignInAuthApi,
+  onSignInSuccess: SignInPageProps['onSignInSuccess'],
+  options?: { optional?: boolean; instantPopup?: boolean },
+) {
+  const identityResponse = await authApi.getBackstageIdentity(options);
+  if (!identityResponse) {
+    return false;
+  }
+  const profile = await authApi.getProfile();
+  onSignInSuccess(
+    UserIdentity.create({
+      identity: identityResponse.identity,
+      profile,
+      authApi,
+    }),
+  );
+  return true;
+}
+
+/**
+ * NH44 branded sign-in screen — guest locally, Microsoft Entra ID otherwise.
  */
 export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
+  const configApi = useApi(configApiRef);
+  const discoveryApi = useApi(discoveryApiRef);
   const microsoftAuthApi = useApi(microsoftAuthApiRef);
+  const guestEnabled = Boolean(
+    configApi.getOptionalConfig('auth.providers.guest'),
+  );
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +134,7 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
     }
   }, [dialog]);
 
-  // Restore an existing Microsoft session after OAuth popup / page reload.
+  // Restore an existing guest or Microsoft session after popup / page reload.
   useEffect(() => {
     if (restored.current) {
       return;
@@ -104,32 +144,38 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
 
     (async () => {
       try {
-        const identityResponse = await microsoftAuthApi.getBackstageIdentity({
-          optional: true,
-        });
-        if (!identityResponse || cancelled) {
-          return;
+        // Restore guest only after an explicit Continue as guest click.
+        if (guestEnabled && hasGuestSignedIn()) {
+          const guestIdentity = await startGuestSession(discoveryApi, {
+            optional: true,
+          });
+          if (guestIdentity && !cancelled) {
+            onSignInSuccess(guestIdentity);
+            return;
+          }
+          if (cancelled) {
+            return;
+          }
         }
-        const profile = await microsoftAuthApi.getProfile();
-        if (cancelled) {
-          return;
-        }
-        onSignInSuccess(
-          UserIdentity.create({
-            identity: identityResponse.identity,
-            profile,
-            authApi: microsoftAuthApi,
-          }),
+
+        await completeSignIn(
+          microsoftAuthApi,
+          identity => {
+            if (!cancelled) {
+              onSignInSuccess(identity);
+            }
+          },
+          { optional: true },
         );
       } catch {
-        // No prior Microsoft session — stay on the sign-in screen.
+        // No prior session — stay on the sign-in screen.
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [microsoftAuthApi, onSignInSuccess]);
+  }, [discoveryApi, guestEnabled, microsoftAuthApi, onSignInSuccess]);
 
   const openLegal = (title: string, paragraphs: string[]) => {
     setDialog({ title, paragraphs });
@@ -140,26 +186,38 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
     setDialog(null);
   };
 
+  const signInGuest = useCallback(async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const guestIdentity = await startGuestSession(discoveryApi);
+      if (!guestIdentity) {
+        throw new Error(
+          'Guest sign-in did not return a Backstage identity. Check auth.providers.guest in app-config.local.yaml.',
+        );
+      }
+      markGuestSignedIn();
+      onSignInSuccess(guestIdentity);
+    } catch (err: any) {
+      setError(err?.message || String(err));
+      setBusy(false);
+    }
+  }, [discoveryApi, onSignInSuccess]);
+
   const signInMicrosoft = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      const identityResponse = await microsoftAuthApi.getBackstageIdentity({
-        instantPopup: true,
-      });
-      if (!identityResponse) {
+      const signedIn = await completeSignIn(
+        microsoftAuthApi,
+        onSignInSuccess,
+        { instantPopup: true },
+      );
+      if (!signedIn) {
         throw new Error(
           'Microsoft Entra ID did not return a Backstage identity. Check auth.providers.microsoft and the Azure redirect URI.',
         );
       }
-      const profile = await microsoftAuthApi.getProfile();
-      onSignInSuccess(
-        UserIdentity.create({
-          identity: identityResponse.identity,
-          profile,
-          authApi: microsoftAuthApi,
-        }),
-      );
     } catch (err: any) {
       setError(err?.message || String(err));
       setBusy(false);
@@ -241,14 +299,30 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
           </div>
 
           <p className="nh44-login-copy">
-            Sign in with Microsoft Entra ID using your Toyota Kirloskar
-            account.
+            {guestEnabled
+              ? 'Continue as a local guest, or sign in with Microsoft Entra ID.'
+              : 'Sign in with Microsoft Entra ID using your Toyota Kirloskar account.'}
           </p>
 
           <div className="nh44-login-actions">
+            {guestEnabled && (
+              <button
+                type="button"
+                className="nh44-login-btn nh44-login-btn-primary"
+                onClick={signInGuest}
+                disabled={busy}
+              >
+                <span className="nh44-login-btn-mark" aria-hidden="true">
+                  G
+                </span>
+                {busy ? 'Signing in…' : 'Continue as guest'}
+              </button>
+            )}
             <button
               type="button"
-              className="nh44-login-btn nh44-login-btn-primary"
+              className={`nh44-login-btn${
+                guestEnabled ? '' : ' nh44-login-btn-primary'
+              }`}
               onClick={signInMicrosoft}
               disabled={busy}
             >
@@ -262,10 +336,21 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
           {error && <p className="nh44-login-error">{error}</p>}
 
           <p className="nh44-login-meta">
-            Microsoft redirect URI:{' '}
-            <code>
-              https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
-            </code>
+            {guestEnabled ? (
+              <>
+                Local guest session. Microsoft redirect URI:{' '}
+                <code>
+                  http://localhost:7007/api/auth/microsoft/handler/frame
+                </code>
+              </>
+            ) : (
+              <>
+                Microsoft redirect URI:{' '}
+                <code>
+                  https://api-dev.devex.nh44.tkm.co.in/api/auth/microsoft/handler/frame
+                </code>
+              </>
+            )}
           </p>
 
           <footer className="nh44-login-legal">
