@@ -2,8 +2,14 @@ import {
   coreServices,
   createBackendPlugin,
 } from '@backstage/backend-plugin-api';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
+import {
+  assertCanAccessRepo,
+  assertIsNh44Admin,
+  RepoAccessError,
+} from '../permissions/repoAccess';
 
 /**
  * GitHub PAT for Actions (credentials) + Repository browser (contents/tree).
@@ -17,8 +23,10 @@ export const nh44ScmPlugin = createBackendPlugin({
         config: coreServices.rootConfig,
         logger: coreServices.logger,
         httpAuth: coreServices.httpAuth,
+        userInfo: coreServices.userInfo,
+        catalog: catalogServiceRef,
       },
-      async init({ httpRouter, config, logger, httpAuth }) {
+      async init({ httpRouter, config, logger, httpAuth, userInfo, catalog }) {
         // Express Request types can diverge across duplicate @types/express copies in Docker builds.
         const router: express.Router = express.Router();
         router.use(express.json({ limit: '200kb' }));
@@ -38,9 +46,42 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         const requireAuth = async (req: express.Request) => {
           // Cast avoids duplicate @types/express Request incompatibilities in CI/Docker
-          await httpAuth.credentials(req as any, {
-            allow: ['user', 'service'],
+          return httpAuth.credentials(req as any, {
+            allow: ['user'],
           });
+        };
+
+        const sendAccessError = (
+          res: express.Response,
+          err: unknown,
+        ): boolean => {
+          if (err instanceof RepoAccessError) {
+            res.status(err.status).json({ error: err.message });
+            return true;
+          }
+          return false;
+        };
+
+        const requireRepoAccess = async (
+          req: express.Request,
+          res: express.Response,
+        ) => {
+          const credentials = await requireAuth(req);
+          try {
+            await assertCanAccessRepo({
+              owner: String(req.params.owner),
+              repo: String(req.params.repo),
+              credentials,
+              userInfo,
+              catalog,
+            });
+            return credentials;
+          } catch (err) {
+            if (sendAccessError(res, err)) {
+              return undefined;
+            }
+            throw err;
+          }
         };
 
         const resolveGithubToken = () => {
@@ -102,7 +143,9 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // Repo metadata (default branch, etc.)
         router.get('/repos/:owner/:repo', async (req, res) => {
-          await requireAuth(req);
+          if (!(await requireRepoAccess(req, res))) {
+            return;
+          }
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -126,7 +169,9 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // All branches for the configured repo
         router.get('/repos/:owner/:repo/branches', async (req, res) => {
-          await requireAuth(req);
+          if (!(await requireRepoAccess(req, res))) {
+            return;
+          }
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -176,7 +221,9 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // Folder listing like GitHub UI (contents API)
         router.get('/repos/:owner/:repo/contents', async (req, res) => {
-          await requireAuth(req);
+          if (!(await requireRepoAccess(req, res))) {
+            return;
+          }
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -220,7 +267,9 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // Keep recursive tree for large navigations / fallback
         router.get('/repos/:owner/:repo/tree', async (req, res) => {
-          await requireAuth(req);
+          if (!(await requireRepoAccess(req, res))) {
+            return;
+          }
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -257,7 +306,15 @@ export const nh44ScmPlugin = createBackendPlugin({
         router.post(
           '/repos/:owner/:repo/catalog-info/pr',
           async (req, res) => {
-            await requireAuth(req);
+            const credentials = await requireAuth(req);
+            try {
+              await assertIsNh44Admin({ credentials, userInfo });
+            } catch (err) {
+              if (sendAccessError(res, err)) {
+                return;
+              }
+              throw err;
+            }
             const token = resolveGithubToken();
             if (!token) {
               res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
@@ -449,7 +506,9 @@ export const nh44ScmPlugin = createBackendPlugin({
 
         // File content by blob SHA — avoids Zscaler blocking URLs with ".git*" paths
         router.get('/repos/:owner/:repo/blobs/:sha', async (req, res) => {
-          await requireAuth(req);
+          if (!(await requireRepoAccess(req, res))) {
+            return;
+          }
           const token = resolveGithubToken();
           if (!token) {
             res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });

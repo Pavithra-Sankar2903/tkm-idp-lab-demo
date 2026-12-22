@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Content, Header, Page } from '@backstage/core-components';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Content, Header, Page, Progress } from '@backstage/core-components';
 import {
   discoveryApiRef,
   fetchApiRef,
+  identityApiRef,
   useApi,
 } from '@backstage/core-plugin-api';
 import {
@@ -1219,10 +1220,39 @@ const BulkOrgWizard = ({
   );
 };
 
+const ADMIN_GROUP_REF = 'group:default/admins';
+const ADMIN_USER_REF = 'user:default/nd_pavithra';
+
 /** NH44 onboarding entry — path chooser + single/bulk wizards. */
 export const OnboardingPage = () => {
   const classes = useOnboardingStyles();
+  const identityApi = useApi(identityApiRef);
   const [path, setPath] = useState<PathId>('');
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    identityApi
+      .getBackstageIdentity()
+      .then(identity => {
+        if (cancelled) {
+          return;
+        }
+        const admin =
+          identity.userEntityRef === ADMIN_USER_REF ||
+          (identity.ownershipEntityRefs ?? []).includes(ADMIN_GROUP_REF);
+        setIsAdmin(admin);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAccessLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [identityApi]);
 
   return (
     <Page themeId="tool">
@@ -1232,6 +1262,15 @@ export const OnboardingPage = () => {
       />
       <Content>
         <div className={classes.root}>
+          {accessLoading ? <Progress /> : null}
+          {!accessLoading && !isAdmin ? (
+            <p className={classes.hint}>
+              Only NH44 admins can onboard applications. Open Applications to
+              view the services you own.
+            </p>
+          ) : null}
+          {!accessLoading && isAdmin ? (
+            <>
           {!path && (
             <>
               <div className={classes.head}>
@@ -1260,6 +1299,8 @@ export const OnboardingPage = () => {
           {path === 'bulk-org' && (
             <BulkOrgWizard onBack={() => setPath('')} classes={classes} />
           )}
+            </>
+          ) : null}
         </div>
       </Content>
     </Page>

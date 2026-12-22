@@ -37,6 +37,9 @@ app:
     - page:catalog:
         config:
           path: /applications
+    # Default scaffolder page is replaced by the admin-only Create page
+    - page:scaffolder:
+        disabled: true
     - home-page-widget:home/toolkit:
         config:
           tools:
@@ -215,9 +218,7 @@ auth:
         signIn:
           resolvers:
             - resolver: emailMatchingUserEntityProfileEmail
-              dangerouslyAllowSignInWithoutUserInCatalog: true
             - resolver: emailLocalPartMatchingUserEntityName
-              dangerouslyAllowSignInWithoutUserInCatalog: true
 
 
 
@@ -270,4 +271,4 @@ kubernetes:
       clusters: []
 
 permission:
-  enabled: false
+  enabled: true

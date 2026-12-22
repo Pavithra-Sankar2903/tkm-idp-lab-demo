@@ -21,6 +21,7 @@ import SettingsIcon from '@material-ui/icons/Settings';
 import { SidebarSearchModal } from '@backstage/plugin-search';
 import { UserSettingsSignInAvatar } from '@backstage/plugin-user-settings';
 import { NotificationsSidebarItem } from '@backstage/plugin-notifications';
+import { useNh44Access } from '../access/useNh44Access';
 
 /**
  * NH44 primary nav is hardcoded so items always show.
@@ -29,9 +30,13 @@ import { NotificationsSidebarItem } from '@backstage/plugin-notifications';
 export const SidebarContent = NavContentBlueprint.make({
   params: {
     component: ({ navItems }) => {
+      const { isAdmin } = useNh44Access();
       const nav = navItems.withComponent(item => (
         <SidebarItem icon={() => item.icon} to={item.href} text={item.title} />
       ));
+      nav.take('page:scaffolder');
+      nav.take('page:app/create');
+      nav.take('page:catalog-import');
 
       // Consume defaults we replace or render elsewhere
       nav.take('page:search');
@@ -66,11 +71,13 @@ export const SidebarContent = NavContentBlueprint.make({
               to="/scorecard"
               text="Scorecard"
             />
-            <SidebarItem
-              icon={LibraryAddIcon}
-              to="/onboarding"
-              text="Onboarding"
-            />
+            {isAdmin ? (
+              <SidebarItem
+                icon={LibraryAddIcon}
+                to="/onboarding"
+                text="Onboarding"
+              />
+            ) : null}
             <SidebarItem icon={SecurityIcon} to="/security" text="Security" />
             <SidebarItem icon={LockIcon} to="/access" text="Access" />
             <SidebarItem icon={HistoryIcon} to="/audit" text="Audit trail" />
@@ -80,10 +87,23 @@ export const SidebarContent = NavContentBlueprint.make({
               text="Settings"
             />
             <SidebarDivider />
-            {nav.take('page:scaffolder')}
+            {isAdmin ? (
+              <SidebarItem
+                icon={LibraryAddIcon}
+                to="/create"
+                text="Create"
+              />
+            ) : null}
             <SidebarScrollWrapper>
               {nav.rest({ sortBy: 'title' })}
             </SidebarScrollWrapper>
+            {isAdmin ? (
+              <SidebarItem
+                icon={LibraryAddIcon}
+                to="/catalog-import"
+                text="Register Existing Component"
+              />
+            ) : null}
           </SidebarGroup>
           <SidebarSpace />
           <SidebarDivider />

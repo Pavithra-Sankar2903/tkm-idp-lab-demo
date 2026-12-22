@@ -84,9 +84,13 @@ const pages = ROUTES.map(route =>
       icon: route.icon,
       routeRef: route.routeRef,
       noHeader: true,
-      loader: async () => (
-        <ComingSoonPage title={route.title} summary={route.summary} />
-      ),
+      loader: async () => {
+        if (route.name === 'access') {
+          const { AccessPage } = await import('../access/AccessPage');
+          return <AccessPage />;
+        }
+        return <ComingSoonPage title={route.title} summary={route.summary} />;
+      },
     },
   }),
 );

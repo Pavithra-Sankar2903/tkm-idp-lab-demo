@@ -16,6 +16,7 @@ import { grafanaDashboardModule } from './modules/grafana';
 import { signInModule } from './modules/signIn';
 import { themeModule } from './modules/theme';
 import { portalModule } from './modules/portal';
+import { accessModule } from './modules/access';
 import { nh44OnboardingPlugin } from '@internal/plugin-nh44-onboarding';
 
 export default createApp({
@@ -25,6 +26,8 @@ export default createApp({
     homeModule,
     // NH44 mockup primary menus (Coming soon pages)
     portalModule,
+    // Admin-only Create page for scaffolder templates
+    accessModule,
     // Single + bulk application onboarding
     nh44OnboardingPlugin,
     // NH44 light theme (BackStage-Mockup tokens)

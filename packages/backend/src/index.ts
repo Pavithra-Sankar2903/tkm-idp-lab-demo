@@ -68,11 +68,9 @@ backend.add(import('@backstage/plugin-catalog-backend-module-logs'));
 // GitHub org catalog provider (needs GITHUB_TOKEN + catalog.providers.github)
 backend.add(import('@backstage/plugin-catalog-backend-module-github'));
 
-// permission plugin
+// permission plugin — admin sees every application; owners see owned apps
 backend.add(import('@backstage/plugin-permission-backend'));
-backend.add(
-  import('@backstage/plugin-permission-backend-module-allow-all-policy'),
-);
+backend.add(import('./permissions/permissionModule'));
 
 // search plugin
 backend.add(import('@backstage/plugin-search-backend'));
