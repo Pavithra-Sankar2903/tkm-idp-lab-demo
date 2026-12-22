@@ -11,9 +11,12 @@ import {
   type SessionApi,
 } from '@backstage/core-plugin-api';
 import {
+  clearSignedOut,
   hasGuestSignedIn,
+  hasSignedOut,
   markGuestSignedIn,
   startGuestSession,
+  withNh44SignOut,
 } from './guestSession';
 import './nh44Login.css';
 
@@ -91,7 +94,7 @@ async function completeSignIn(
     UserIdentity.create({
       identity: identityResponse.identity,
       profile,
-      authApi,
+      authApi: withNh44SignOut(authApi),
     }),
   );
   return true;
@@ -144,13 +147,17 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
 
     (async () => {
       try {
+        // Stay on the sign-in screen after an explicit Sign Out.
+        if (hasSignedOut()) {
+          return;
+        }
         // Restore guest only after an explicit Continue as guest click.
         if (guestEnabled && hasGuestSignedIn()) {
           const guestIdentity = await startGuestSession(discoveryApi, {
             optional: true,
           });
           if (guestIdentity && !cancelled) {
-            onSignInSuccess(guestIdentity);
+            onSignInSuccess(withNh44SignOut(guestIdentity));
             return;
           }
           if (cancelled) {
@@ -197,7 +204,7 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
         );
       }
       markGuestSignedIn();
-      onSignInSuccess(guestIdentity);
+      onSignInSuccess(withNh44SignOut(guestIdentity));
     } catch (err: any) {
       setError(err?.message || String(err));
       setBusy(false);
@@ -208,6 +215,7 @@ export const Nh44GuestSignInPage = ({ onSignInSuccess }: SignInPageProps) => {
     setBusy(true);
     setError(null);
     try {
+      clearSignedOut();
       const signedIn = await completeSignIn(
         microsoftAuthApi,
         onSignInSuccess,
