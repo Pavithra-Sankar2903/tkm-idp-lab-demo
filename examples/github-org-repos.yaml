@@ -1752,26 +1752,6 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
-  name: raw-material-dockflow
-  title: raw-material-dockflow
-  description: "GitHub repository tkm-main-org/raw-material-dockflow"
-  annotations:
-    github.com/project-slug: tkm-main-org/raw-material-dockflow
-    backstage.io/source-location: url:https://github.com/tkm-main-org/raw-material-dockflow/tree/main/
-    backstage.io/view-url: https://github.com/tkm-main-org/raw-material-dockflow
-  tags:
-    - github
-    - tkm-main-org
-    - private
-spec:
-  type: service
-  lifecycle: production
-  owner: guests
-  system: tkm-main-org
----
-apiVersion: backstage.io/v1alpha1
-kind: Component
-metadata:
   name: regulation-comparison-system
   title: regulation-comparison-system
   description: "GitHub repository tkm-main-org/regulation-comparison-system"
