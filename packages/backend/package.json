@@ -14,7 +14,6 @@
     "test": "backstage-cli package test",
     "clean": "backstage-cli package clean",
     "build-image": "bash ../../scripts/build-image.sh"
-
   },
   "dependencies": {
     "@backstage-community/plugin-search-backend-module-confluence-collator": "^0.18.0",

@@ -1,1 +1,0 @@
-export { argoCdFixModule } from './argocdModule';

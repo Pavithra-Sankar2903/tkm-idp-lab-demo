@@ -1,6 +1,6 @@
 # nh44-idp-ec2
 
-Backstage IDP scaffold for Toyota Kirloskar Motor (NH44), ready for EC2 + nginx on `http://3.7.151.198`.
+Backstage IDP scaffold for Toyota Kirloskar Motor (NH44), ready for EC2 + nginx HTTPS + Microsoft Entra ID.
 
 ## Security (read first)
 
@@ -34,7 +34,22 @@ bash scripts/verify-integrations.sh
 bash scripts/start.sh
 ```
 
-Open **`http://3.7.151.198/`** (nginx, no `:3000`) → Guest → Catalog → **nh44-idp** → **JFrog Artifactory** tab.
+### HTTPS + Entra
+
+**Preferred (ACM):** TLS on **ALB**, HTTP on EC2 — see [`docs/acm-alb-https.md`](docs/acm-alb-https.md).
+
+```bash
+sudo bash scripts/enable-alb-http.sh idp.example.com
+# APP_BASE_URL=https://idp.example.com  in Secrets Manager
+source ./scripts/load-env.sh --aws nh44/backstage
+bash scripts/start.sh
+```
+
+ALB :443 uses the **ACM certificate ARN**; target group → EC2 :80.
+
+**Alternative (PEM on nginx):** `scripts/enable-https.sh` + local `fullchain.pem`/`privkey.pem`.
+
+Entra redirect URI (exact): `https://<fqdn>/api/auth/microsoft/handler/frame`
 
 ## Scripts
 
@@ -77,6 +92,19 @@ For Jira Cloud, prefer:
 `load-env.sh` builds Base64 `email:token` into `JIRA_TOKEN`.
 
 `JFROG_URL` must be `https://toyotakirloskarmotor.jfrog.io` **without** trailing slash.
+
+## Docker image (this repo only)
+
+No dependency on `gear-shift-build`. Build from **repo root**:
+
+```bash
+yarn verify:docker   # checks required files are present
+yarn build-image     # docker build -f Dockerfile .
+```
+
+GitHub Actions: `.github/workflows/docker-build.yml`
+
+Full checklist of paths that must exist on GitHub: [`docs/docker-pipeline.md`](docs/docker-pipeline.md).
 
 ## Entity annotations
 

@@ -1,1 +1,0 @@
-export { portalModule } from './portalModule';
