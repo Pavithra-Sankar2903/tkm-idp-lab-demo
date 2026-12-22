@@ -1,3 +1,4 @@
+# 22-12-2026 
 # Root multi-stage Dockerfile (provided for CI / gear-shift).
 # Build FROM REPO ROOT only:
 #   docker build -f Dockerfile -t nh44-backstage .
