@@ -122,8 +122,9 @@ proxy:
       headers:
         Authorization: Bearer ${JFROG_TOKEN}
       secure: true
-      allowedMethods: [GET]
-      allowedHeaders: [Authorization]
+      # The plugin POSTs GraphQL to /metadata/api/v1/query
+      allowedMethods: [GET, POST]
+      allowedHeaders: [Accept, Content-Type]
       credentials: dangerously-allow-unauthenticated
     # GitHub API for Repository folder tree tab
     '/github/api':
