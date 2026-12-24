@@ -18,6 +18,7 @@ import { themeModule } from './modules/theme';
 import { portalModule } from './modules/portal';
 import { accessModule } from './modules/access';
 import { catalogModule } from './modules/catalog';
+import { catalogBackModule, techdocsBackModule } from './modules/backNav';
 import { nh44OnboardingPlugin } from '@internal/plugin-nh44-onboarding';
 
 export default createApp({
@@ -31,6 +32,9 @@ export default createApp({
     accessModule,
     // Applications index defaults to All so admins can list every app
     catalogModule,
+    // Back buttons on entity and TechDocs pages
+    catalogBackModule,
+    techdocsBackModule,
     // Single + bulk application onboarding
     nh44OnboardingPlugin,
     // NH44 light theme (BackStage-Mockup tokens)

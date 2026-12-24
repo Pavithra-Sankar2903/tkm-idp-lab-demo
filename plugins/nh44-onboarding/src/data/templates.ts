@@ -79,7 +79,8 @@ export const TEMPLATES: OnboardingTemplate[] = [
 
 export const DOMAINS = ['AIDD', 'NH44', 'Platform', 'Shared Services'];
 
-export const BULK_CSV_SAMPLE = `name,description,repo,domain,owner,tags
-sample-api,Sample API service,https://github.com/tkm-main-org/sample-api,AIDD,guest,eks;api
-sample-ui,Sample UI service,https://github.com/tkm-main-org/sample-ui,AIDD,guest,react;ui
+/** branch and jira are optional; branch defaults to the repository default. */
+export const BULK_CSV_SAMPLE = `name,description,repo,domain,owner,tags,branch,jira
+sample-api,Sample API service,https://github.com/tkm-main-org/sample-api,NH44,group:default/admins,eks;api,main,
+sample-ui,Sample UI service,https://github.com/tkm-main-org/sample-ui,NH44,group:default/admins,react;ui,main,
 `;

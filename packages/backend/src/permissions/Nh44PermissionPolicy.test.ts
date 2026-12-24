@@ -4,7 +4,12 @@ import {
   catalogEntityReadPermission,
 } from '@backstage/plugin-catalog-common/alpha';
 import { Nh44PermissionPolicy } from './Nh44PermissionPolicy';
-import { ADMIN_GROUP_REF, ADMIN_USER_REF, isNh44Admin } from './roles';
+import {
+  ADMIN_GROUP_REF,
+  ADMIN_USER_REF,
+  GUEST_USER_REF,
+  isNh44Admin,
+} from './roles';
 
 const policy = new Nh44PermissionPolicy();
 
@@ -46,6 +51,21 @@ describe('isNh44Admin', () => {
 
   it('does not treat application owners as admin', () => {
     expect(isNh44Admin(ownerUser.info)).toBe(false);
+  });
+
+  it('treats the local guest provider identity as admin', () => {
+    expect(
+      isNh44Admin({
+        userEntityRef: GUEST_USER_REF,
+        ownershipEntityRefs: [GUEST_USER_REF],
+      }),
+    ).toBe(true);
+    expect(
+      isNh44Admin({
+        userEntityRef: 'user:default/guest',
+        ownershipEntityRefs: ['user:default/guest'],
+      }),
+    ).toBe(false);
   });
 });
 

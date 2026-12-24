@@ -7,6 +7,12 @@ export const ADMIN_USER_REF = 'user:default/nd_pavithra';
 const ADMIN_USER_NAME = 'nd_pavithra';
 const ADMIN_GROUP_NAME = 'admins';
 
+/**
+ * Identity issued by the auth guest provider. That provider only runs when
+ * auth.providers.guest is set (local development), so it never exists on EKS.
+ */
+const GUEST_USER_REF = 'user:development/guest';
+
 /** Return the entity name from a Backstage ref, ignoring kind and namespace. */
 function entityName(ref?: string): string | undefined {
   if (!ref) {
@@ -32,6 +38,10 @@ export function isNh44Admin(identity?: {
 }): boolean {
   if (!identity) {
     return false;
+  }
+
+  if (identity.userEntityRef?.toLowerCase() === GUEST_USER_REF) {
+    return true;
   }
 
   if (

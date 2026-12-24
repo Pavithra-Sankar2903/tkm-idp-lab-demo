@@ -10,6 +10,10 @@ import {
   assertIsNh44Admin,
   RepoAccessError,
 } from '../permissions/repoAccess';
+import { isNh44Admin } from '../permissions/roles';
+
+/** GitHub repository names: letters, digits, dot, dash, underscore. */
+const REPO_NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 
 /**
  * GitHub PAT for Actions (credentials) + Repository browser (contents/tree).
@@ -115,16 +119,22 @@ export const nh44ScmPlugin = createBackendPlugin({
           return trimmed.slice(0, 500);
         };
 
-        const githubFetch = async (apiPath: string, token: string) => {
+        const githubFetch = async (
+          apiPath: string,
+          token: string,
+          init?: RequestInit,
+        ) => {
           const url = apiPath.startsWith('http')
             ? apiPath
             : `https://api.github.com${apiPath}`;
           return fetch(url, {
+            ...init,
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: 'application/vnd.github+json',
               'X-GitHub-Api-Version': '2022-11-28',
               'User-Agent': 'NH44-Backstage-IDP',
+              ...(init?.headers || {}),
             },
           });
         };
@@ -139,6 +149,156 @@ export const nh44ScmPlugin = createBackendPlugin({
             return;
           }
           res.json({ token });
+        });
+
+        // Single source of truth for "may this user onboard / delete apps".
+        router.get('/access', async (req, res) => {
+          const credentials = await requireAuth(req);
+          const info = await userInfo.getUserInfo(credentials);
+          res.json({
+            isAdmin: isNh44Admin(info),
+            userEntityRef: info.userEntityRef,
+          });
+        });
+
+        // Onboarding only works inside the configured GitHub organization.
+        const allowedOrg = (
+          config.getOptionalString(
+            'catalog.providers.github.tkmMainOrg.organization',
+          ) || 'tkm-main-org'
+        ).toLowerCase();
+
+        const requireAdminForOrg = async (
+          req: express.Request,
+          res: express.Response,
+        ): Promise<boolean> => {
+          const credentials = await requireAuth(req);
+          try {
+            await assertIsNh44Admin({ credentials, userInfo });
+          } catch (err) {
+            if (sendAccessError(res, err)) {
+              return false;
+            }
+            throw err;
+          }
+          if (String(req.params.org).toLowerCase() !== allowedOrg) {
+            res.status(400).json({
+              error: `Only the ${allowedOrg} organization can be onboarded.`,
+            });
+            return false;
+          }
+          if (!resolveGithubToken()) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return false;
+          }
+          return true;
+        };
+
+        // Repositories in the organization, for the bulk "GitHub organization" card.
+        router.get('/orgs/:org/repos', async (req, res) => {
+          if (!(await requireAdminForOrg(req, res))) {
+            return;
+          }
+          const token = resolveGithubToken();
+          try {
+            const repos: Array<Record<string, unknown>> = [];
+            for (let page = 1; page <= 10; page += 1) {
+              const ghRes = await githubFetch(
+                `/orgs/${encodeURIComponent(
+                  String(req.params.org),
+                )}/repos?type=all&sort=full_name&per_page=100&page=${page}`,
+                token,
+              );
+              const text = await ghRes.text();
+              if (!ghRes.ok) {
+                res.status(ghRes.status).json({
+                  error: `GitHub API ${ghRes.status}`,
+                  detail: sanitizeGithubDetail(text),
+                });
+                return;
+              }
+              const batch = JSON.parse(text) as Array<any>;
+              repos.push(
+                ...batch.map(repo => ({
+                  name: repo.name,
+                  description: repo.description || '',
+                  defaultBranch: repo.default_branch,
+                  archived: Boolean(repo.archived),
+                  private: Boolean(repo.private),
+                  url: repo.html_url,
+                })),
+              );
+              if (batch.length < 100) {
+                break;
+              }
+            }
+            res.json({ repos });
+          } catch (err: any) {
+            res.status(502).json({
+              error: 'Failed to list organization repositories',
+              detail: err?.message || String(err),
+            });
+          }
+        });
+
+        // New empty repository (with a README so the default branch exists).
+        router.post('/orgs/:org/repos', async (req, res) => {
+          if (!(await requireAdminForOrg(req, res))) {
+            return;
+          }
+          const token = resolveGithubToken();
+          const name = String(req.body?.name || '').trim();
+          if (!REPO_NAME_PATTERN.test(name)) {
+            res.status(400).json({
+              error:
+                'Repository name may contain letters, digits, ".", "-" and "_" only.',
+            });
+            return;
+          }
+          try {
+            const ghRes = await githubFetch(
+              `/orgs/${encodeURIComponent(String(req.params.org))}/repos`,
+              token,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name,
+                  description: String(req.body?.description || '').slice(0, 350),
+                  private: req.body?.private !== false,
+                  auto_init: true,
+                }),
+              },
+            );
+            const text = await ghRes.text();
+            if (!ghRes.ok) {
+              let detail = sanitizeGithubDetail(text);
+              try {
+                const parsed = JSON.parse(text);
+                detail =
+                  parsed?.errors?.[0]?.message || parsed?.message || detail;
+              } catch {
+                // keep sanitized text
+              }
+              res.status(ghRes.status).json({
+                error: `GitHub API ${ghRes.status}`,
+                detail,
+              });
+              return;
+            }
+            const repo = JSON.parse(text);
+            logger.info(`Created repository ${repo.full_name}`);
+            res.status(201).json({
+              name: repo.name,
+              url: repo.html_url,
+              defaultBranch: repo.default_branch,
+            });
+          } catch (err: any) {
+            res.status(502).json({
+              error: 'Failed to create repository',
+              detail: err?.message || String(err),
+            });
+          }
         });
 
         // Repo metadata (default branch, etc.)
@@ -386,6 +546,45 @@ export const nh44ScmPlugin = createBackendPlugin({
             };
 
             try {
+              // Brand-new repositories have nothing to review, so commit straight
+              // to the base branch instead of opening a pull request.
+              if (req.body?.directCommit === true) {
+                const contentsPath = `/repos/${encodeURIComponent(
+                  owner,
+                )}/${encodeURIComponent(repo)}/contents/catalog-info.yaml`;
+                const current = await ghJson(
+                  `${contentsPath}?ref=${encodeURIComponent(baseBranch)}`,
+                );
+                const directBody: Record<string, string> = {
+                  message: commitMessage,
+                  content: Buffer.from(content, 'utf8').toString('base64'),
+                  branch: baseBranch,
+                };
+                if (current.ok && current.data?.sha) {
+                  directBody.sha = String(current.data.sha);
+                }
+                const direct = await ghJson(contentsPath, {
+                  method: 'PUT',
+                  body: JSON.stringify(directBody),
+                });
+                if (!direct.ok) {
+                  res.status(direct.status).json({
+                    error: 'Failed to commit catalog-info.yaml',
+                    detail: sanitizeGithubDetail(direct.text),
+                  });
+                  return;
+                }
+                logger.info(
+                  `Committed catalog-info.yaml to ${owner}/${repo}@${baseBranch}`,
+                );
+                res.status(201).json({
+                  committed: true,
+                  branch: baseBranch,
+                  updatedExisting: Boolean(directBody.sha),
+                });
+                return;
+              }
+
               const ref = await ghJson(
                 `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
                   repo,
@@ -503,6 +702,74 @@ export const nh44ScmPlugin = createBackendPlugin({
             }
           },
         );
+
+        /**
+         * Remove catalog-info.yaml from the branch so a deleted application is
+         * not imported again by the GitHub catalog provider.
+         */
+        router.delete('/repos/:owner/:repo/catalog-info', async (req, res) => {
+          const credentials = await requireAuth(req);
+          try {
+            await assertIsNh44Admin({ credentials, userInfo });
+          } catch (err) {
+            if (sendAccessError(res, err)) {
+              return;
+            }
+            throw err;
+          }
+          const token = resolveGithubToken();
+          if (!token) {
+            res.status(500).json({ error: 'GITHUB_TOKEN is not configured' });
+            return;
+          }
+          const { owner, repo } = req.params;
+          const branch = String(req.query.ref || '').trim() || 'main';
+          const contentsPath = `/repos/${encodeURIComponent(
+            owner,
+          )}/${encodeURIComponent(repo)}/contents/catalog-info.yaml`;
+          try {
+            const current = await githubFetch(
+              `${contentsPath}?ref=${encodeURIComponent(branch)}`,
+              token,
+            );
+            if (current.status === 404) {
+              res.json({ deleted: false, detail: 'catalog-info.yaml not found.' });
+              return;
+            }
+            const currentText = await current.text();
+            if (!current.ok) {
+              res.status(current.status).json({
+                error: `GitHub API ${current.status}`,
+                detail: sanitizeGithubDetail(currentText),
+              });
+              return;
+            }
+            const removed = await githubFetch(contentsPath, token, {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: 'Remove catalog-info.yaml (application deleted in Backstage)',
+                sha: JSON.parse(currentText).sha,
+                branch,
+              }),
+            });
+            const removedText = await removed.text();
+            if (!removed.ok) {
+              res.status(removed.status).json({
+                error: 'Failed to delete catalog-info.yaml',
+                detail: sanitizeGithubDetail(removedText),
+              });
+              return;
+            }
+            logger.info(`Deleted catalog-info.yaml from ${owner}/${repo}@${branch}`);
+            res.json({ deleted: true });
+          } catch (err: any) {
+            res.status(502).json({
+              error: 'Failed to delete catalog-info.yaml',
+              detail: err?.message || String(err),
+            });
+          }
+        });
 
         // File content by blob SHA — avoids Zscaler blocking URLs with ".git*" paths
         router.get('/repos/:owner/:repo/blobs/:sha', async (req, res) => {
