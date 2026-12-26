@@ -8,6 +8,8 @@ spec:
     displayName: Guest
   memberOf: [guests]
 ---
+# Portal admin: Microsoft sign-in maps nd_pavithra@toyota-kirloskar.co.in
+# to this user. Admins can view every application.
 apiVersion: backstage.io/v1alpha1
 kind: User
 metadata:
@@ -16,12 +18,41 @@ spec:
   profile:
     displayName: Pavithra
     email: nd_pavithra@toyota-kirloskar.co.in
-  memberOf: [guests]
+  memberOf: [admins]
+---
+# Application owner: can view only components whose spec.owner is this user.
+# Microsoft local-part matching uses the Entra username pavithra_shivalingappa.
+apiVersion: backstage.io/v1alpha1
+kind: User
+metadata:
+  name: pavithra_shivalingappa
+spec:
+  profile:
+    displayName: Pavithra Shivalingappa
+  memberOf: [application-owners]
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Group
 metadata:
   name: guests
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: admins
+  description: NH44 portal administrators with access to every application
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: application-owners
+  description: Users who can view the applications they own
 spec:
   type: team
   children: []

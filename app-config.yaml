@@ -33,10 +33,12 @@ app:
         disabled: true
     - theme:app/light:
         disabled: true
-    # Catalog index branded as Applications in the NH44 sidebar
+    # Default catalog index is replaced by the NH44 Applications page
     - page:catalog:
-        config:
-          path: /applications
+        disabled: true
+    # Default scaffolder page is replaced by the admin-only Create page
+    - page:scaffolder:
+        disabled: true
     - home-page-widget:home/toolkit:
         config:
           tools:
@@ -120,8 +122,9 @@ proxy:
       headers:
         Authorization: Bearer ${JFROG_TOKEN}
       secure: true
-      allowedMethods: [GET]
-      allowedHeaders: [Authorization]
+      # The plugin POSTs GraphQL to /metadata/api/v1/query
+      allowedMethods: [GET, POST]
+      allowedHeaders: [Accept, Content-Type]
       credentials: dangerously-allow-unauthenticated
     # GitHub API for Repository folder tree tab
     '/github/api':
@@ -215,9 +218,7 @@ auth:
         signIn:
           resolvers:
             - resolver: emailMatchingUserEntityProfileEmail
-              dangerouslyAllowSignInWithoutUserInCatalog: true
             - resolver: emailLocalPartMatchingUserEntityName
-              dangerouslyAllowSignInWithoutUserInCatalog: true
 
 
 
@@ -270,4 +271,4 @@ kubernetes:
       clusters: []
 
 permission:
-  enabled: false
+  enabled: true

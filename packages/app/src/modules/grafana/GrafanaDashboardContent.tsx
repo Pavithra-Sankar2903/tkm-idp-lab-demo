@@ -104,6 +104,8 @@ function parseOverviewAnnotation(raw?: string): {
   uid: string;
   slug: string;
   orgId: string;
+  /** Dashboard variables from the link, e.g. `&var-namespace=app-stg`. */
+  vars: string;
 } | null {
   if (!raw) {
     return null;
@@ -116,10 +118,15 @@ function parseOverviewAnnotation(raw?: string): {
     if (dIdx < 0 || !parts[dIdx + 1]) {
       return null;
     }
+    const vars = [...url.searchParams.entries()]
+      .filter(([key]) => key.startsWith('var-'))
+      .map(([key, value]) => `&${key}=${encodeURIComponent(value)}`)
+      .join('');
     return {
       uid: parts[dIdx + 1],
       slug: parts[dIdx + 2] || parts[dIdx + 1],
       orgId: url.searchParams.get('orgId') || '1',
+      vars,
     };
   } catch {
     return null;
@@ -253,7 +260,8 @@ export const GrafanaDashboardContent = () => {
                 `${encodeURIComponent(slug)}` +
                 `?orgId=${encodeURIComponent(parsed.orgId)}` +
                 `&panelId=${panel.id}` +
-                `&from=now-24h&to=now&theme=light&width=1000&height=360`;
+                `&from=now-24h&to=now&theme=light&width=1000&height=360` +
+                parsed.vars;
               return (
                 <Grid item xs={12} md={6} key={panel.id}>
                   <Box className={classes.panelCard}>

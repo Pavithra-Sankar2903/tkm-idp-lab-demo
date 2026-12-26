@@ -242,6 +242,32 @@ export const useOnboardingStyles = makeStyles({
     border: '1px solid #D5D5D9',
     color: '#5B5B60',
   },
+  statusOk: {
+    borderColor: '#127A3F',
+    color: '#127A3F',
+  },
+  statusWarn: {
+    borderColor: '#9A6700',
+    color: '#9A6700',
+  },
+  statusBad: {
+    borderColor: '#B00020',
+    color: '#B00020',
+  },
+  checkRow: {
+    padding: '6px 0',
+    cursor: 'pointer',
+  },
+  checkRowDisabled: {
+    cursor: 'not-allowed',
+  },
+  scrollList: {
+    maxHeight: 360,
+    overflowY: 'auto',
+    border: '1px solid #D5D5D9',
+    borderRadius: 8,
+    padding: '4px 12px',
+  },
   uploadLabel: {
     cursor: 'pointer',
   },

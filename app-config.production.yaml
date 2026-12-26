@@ -35,9 +35,7 @@ auth:
         signIn:
           resolvers:
             - resolver: emailMatchingUserEntityProfileEmail
-              dangerouslyAllowSignInWithoutUserInCatalog: true
             - resolver: emailLocalPartMatchingUserEntityName
-              dangerouslyAllowSignInWithoutUserInCatalog: true
 
 catalog:
   locations:
@@ -51,3 +49,6 @@ catalog:
       target: ./examples/org.yaml
       rules:
         - allow: [User, Group]
+    # Full GitHub org application list used by the Applications page
+    - type: file
+      target: ./examples/github-org-repos.yaml

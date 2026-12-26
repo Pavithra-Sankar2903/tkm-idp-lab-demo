@@ -41,18 +41,63 @@ class GuestSessionIdentity implements IdentityApi {
   }
 
   async signOut() {
-    // Guest sessions end when the browser cookie/storage is cleared.
+    // Clear the restore flag so the sign-in page does not recreate the guest session.
+    markSignedOut();
   }
 }
 
 const GUEST_SESSION_KEY = 'nh44.guest.signedIn';
+const SIGNED_OUT_KEY = 'nh44.signedOut';
 
+/** Remember that this browser chose a guest session. */
 export function markGuestSignedIn() {
   window.localStorage.setItem(GUEST_SESSION_KEY, 'true');
+  clearSignedOut();
 }
 
+/** True when a previous guest sign-in should be restored on reload. */
 export function hasGuestSignedIn() {
   return window.localStorage.getItem(GUEST_SESSION_KEY) === 'true';
+}
+
+/**
+ * Record an explicit sign-out so reload does not restore guest or Microsoft.
+ * sessionStorage keeps the flag for this tab until the user signs in again.
+ */
+export function markSignedOut() {
+  window.localStorage.removeItem(GUEST_SESSION_KEY);
+  window.sessionStorage.setItem(SIGNED_OUT_KEY, 'true');
+}
+
+/** True after Sign Out until the user starts a new sign-in. */
+export function hasSignedOut() {
+  return window.sessionStorage.getItem(SIGNED_OUT_KEY) === 'true';
+}
+
+/** Allow session restore again after a successful explicit sign-in. */
+export function clearSignedOut() {
+  window.sessionStorage.removeItem(SIGNED_OUT_KEY);
+}
+
+/**
+ * Wrap a Backstage auth API so Sign Out also blocks automatic session restore.
+ * A Proxy keeps class methods such as getBackstageIdentity on the original API.
+ */
+export function withNh44SignOut<T extends { signOut(): Promise<void> }>(
+  authApi: T,
+): T {
+  return new Proxy(authApi, {
+    get(target, property, receiver) {
+      if (property === 'signOut') {
+        return async () => {
+          markSignedOut();
+          await target.signOut();
+        };
+      }
+      const value = Reflect.get(target, property, receiver);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
 
 /**

@@ -11,7 +11,8 @@ metadata:
     backstage.io/source-location: url:https://github.com/tkm-main-org/nh44-backstage-idp/tree/main/
     # Optional integrations:
     # jira/project-key: NH44IDP
-    # jfrog-artifactory/image-name: REPLACE_WITH_IMAGE_NAME
+    # Image path inside docker-<env>-local, i.e. <repo-name>/<service-name>
+    # jfrog-artifactory/image-name: REPLACE_WITH_REPO/REPLACE_WITH_SERVICE
     # backstage.io/techdocs-ref: dir:.
   tags:
     - tkm

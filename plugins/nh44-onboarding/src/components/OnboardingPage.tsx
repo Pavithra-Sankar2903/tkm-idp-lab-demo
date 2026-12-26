@@ -1,19 +1,19 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Content, Header, Page } from '@backstage/core-components';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Content, Header, Page, Progress } from '@backstage/core-components';
 import {
   discoveryApiRef,
   fetchApiRef,
   useApi,
 } from '@backstage/core-plugin-api';
-import {
-  BULK_CSV_SAMPLE,
-  DOMAINS,
-  TEMPLATES,
-} from '../data/templates';
+import { DOMAINS } from '../data/templates';
 import {
   buildCatalogInfoYaml,
   parseGithubRepoUrl,
 } from '../lib/buildCatalogInfoYaml';
+import { createOnboardingClient } from '../lib/onboardingClient';
+import { BulkFileWizard } from './BulkFileWizard';
+import { BulkOrgWizard } from './BulkOrgWizard';
+import { NewServiceWizard } from './NewServiceWizard';
 import { useOnboardingStyles } from './styles';
 
 type PathId = 'existing' | 'new' | 'bulk-file' | 'bulk-org' | '';
@@ -30,25 +30,6 @@ type ExistingDraft = {
   componentType: string;
   lifecycle: string;
   assessed: boolean;
-};
-
-type NewDraft = {
-  templateId: string;
-  name: string;
-  description: string;
-  tags: string;
-  repoName: string;
-  domain: string;
-  step: number;
-};
-
-type BulkRow = {
-  name: string;
-  description: string;
-  repo: string;
-  domain: string;
-  owner: string;
-  tags: string;
 };
 
 type StyleClasses = ReturnType<typeof useOnboardingStyles>;
@@ -78,37 +59,6 @@ function catalogErrorText(text: string, fallback: string) {
   }
 }
 
-function slugify(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
-function parseCsv(text: string): BulkRow[] {
-  const lines = text
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean);
-  if (lines.length < 2) {
-    return [];
-  }
-  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-  return lines.slice(1).map(line => {
-    const cols = line.split(',').map(c => c.trim());
-    const get = (key: string) => cols[headers.indexOf(key)] || '';
-    return {
-      name: get('name'),
-      description: get('description'),
-      repo: get('repo'),
-      domain: get('domain') || 'AIDD',
-      owner: get('owner') || 'guest',
-      tags: get('tags'),
-    };
-  });
-}
-
 const PathChooser = ({
   onPick,
   classes,
@@ -136,8 +86,7 @@ const PathChooser = ({
       <span className={classes.kicker}>Single</span>
       <strong>New service</strong>
       <span className={classes.hint}>
-        Start from a golden-path template with CI, CodeQL, Terraform, and Argo
-        CD.
+        Create a new private repository in the organization and register it.
       </span>
     </button>
     <button
@@ -816,413 +765,39 @@ const ExistingWizard = ({
   );
 };
 
-const NewWizard = ({
-  onBack,
-  classes,
-}: {
-  onBack: () => void;
-  classes: StyleClasses;
-}) => {
-  const [draft, setDraft] = useState<NewDraft>({
-    templateId: TEMPLATES[0].id,
-    name: '',
-    description: '',
-    tags: '',
-    repoName: '',
-    domain: DOMAINS[0],
-    step: 0,
-  });
-  const [message, setMessage] = useState<string | null>(null);
-  const template = useMemo(
-    () => TEMPLATES.find(item => item.id === draft.templateId) || TEMPLATES[0],
-    [draft.templateId],
-  );
-
-  return (
-    <div className={classes.wizard}>
-      <div className={classes.stepper}>
-        {['Template', 'Service', 'Create'].map((label, index) => (
-          <span
-            key={label}
-            className={`${classes.step} ${
-              index === draft.step
-                ? classes.stepOn
-                : index < draft.step
-                ? classes.stepDone
-                : ''
-            }`}
-          >
-            {label}
-          </span>
-        ))}
-      </div>
-      <button
-        type="button"
-        className={`${classes.btn} ${classes.btnGhost}`}
-        onClick={onBack}
-      >
-        All onboarding paths
-      </button>
-
-      {draft.step === 0 && (
-        <div className={classes.pathGrid}>
-          {TEMPLATES.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              className={`${classes.pathCard} ${
-                draft.templateId === item.id ? classes.pathCardOn : ''
-              }`}
-              onClick={() =>
-                setDraft(prev => ({
-                  ...prev,
-                  templateId: item.id,
-                  step: 1,
-                }))
-              }
-            >
-              <strong>{item.name}</strong>
-              <span className={classes.hint}>{item.summary}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {draft.step === 1 && (
-        <>
-          <div className={classes.field}>
-            <label>Application name</label>
-            <input
-              value={draft.name}
-              onChange={e => {
-                const name = e.target.value;
-                setDraft(prev => ({
-                  ...prev,
-                  name,
-                  repoName: prev.repoName || slugify(name),
-                }));
-              }}
-            />
-          </div>
-          <div className={classes.field}>
-            <label>Repository name</label>
-            <input
-              value={draft.repoName}
-              onChange={e =>
-                setDraft(prev => ({
-                  ...prev,
-                  repoName: slugify(e.target.value),
-                }))
-              }
-            />
-          </div>
-          <div className={classes.field}>
-            <label>Description</label>
-            <textarea
-              value={draft.description}
-              onChange={e =>
-                setDraft(prev => ({ ...prev, description: e.target.value }))
-              }
-            />
-          </div>
-          <div className={classes.field}>
-            <label>Tags</label>
-            <input
-              value={draft.tags}
-              placeholder="eks; api"
-              onChange={e =>
-                setDraft(prev => ({ ...prev, tags: e.target.value }))
-              }
-            />
-          </div>
-          <div className={classes.field}>
-            <label>Domain</label>
-            <select
-              value={draft.domain}
-              onChange={e =>
-                setDraft(prev => ({ ...prev, domain: e.target.value }))
-              }
-            >
-              {DOMAINS.map(domain => (
-                <option key={domain} value={domain}>
-                  {domain}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className={classes.actions}>
-            <button
-              type="button"
-              className={`${classes.btn} ${classes.btnGhost}`}
-              onClick={() => setDraft(prev => ({ ...prev, step: 0 }))}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className={`${classes.btn} ${classes.btnPrimary}`}
-              onClick={() => {
-                if (!draft.name.trim() || !draft.repoName) {
-                  setMessage('Name and repository are required.');
-                  return;
-                }
-                setMessage(null);
-                setDraft(prev => ({ ...prev, step: 2 }));
-              }}
-            >
-              Continue
-            </button>
-          </div>
-        </>
-      )}
-
-      {draft.step === 2 && (
-        <>
-          <h3 style={{ margin: 0 }}>{template.name}</h3>
-          <p className={classes.hint}>The catalog entry will include:</p>
-          <ul>
-            {template.includes.map(item => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          <p className={classes.mono}>
-            https://github.com/tkm-main-org/{draft.repoName}
-          </p>
-          <p className={classes.hint}>
-            The portal records this service as a draft. It does not call GitHub
-            in this lab build.
-          </p>
-          <div className={classes.actions}>
-            <button
-              type="button"
-              className={`${classes.btn} ${classes.btnGhost}`}
-              onClick={() => setDraft(prev => ({ ...prev, step: 1 }))}
-            >
-              Back
-            </button>
-            <button
-              type="button"
-              className={`${classes.btn} ${classes.btnPrimary}`}
-              onClick={() =>
-                setMessage(
-                  `Draft created for “${draft.name}” using ${template.name}.`,
-                )
-              }
-            >
-              Create service draft
-            </button>
-          </div>
-        </>
-      )}
-
-      {message && (
-        <div
-          className={`${classes.banner} ${
-            message.includes('required') ? classes.bannerBad : classes.bannerOk
-          }`}
-        >
-          {message}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const BulkFileWizard = ({
-  onBack,
-  classes,
-}: {
-  onBack: () => void;
-  classes: StyleClasses;
-}) => {
-  const [rows, setRows] = useState<BulkRow[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const onFile = async (file?: File | null) => {
-    if (!file) {
-      return;
-    }
-    const text = await file.text();
-    const parsed = parseCsv(text);
-    setRows(parsed);
-    setMessage(
-      parsed.length
-        ? `Loaded ${parsed.length} row(s) from ${file.name}.`
-        : 'No data rows found. Use the sample CSV headers.',
-    );
-  };
-
-  const downloadSample = () => {
-    const blob = new Blob([BULK_CSV_SAMPLE], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'nh44-onboarding-sample.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  return (
-    <div className={classes.wizard}>
-      <button
-        type="button"
-        className={`${classes.btn} ${classes.btnGhost}`}
-        onClick={onBack}
-      >
-        All onboarding paths
-      </button>
-      <p className={classes.hint}>
-        Download the CSV template, fill one application per row, then upload.
-        Excel (.xlsx) can be exported to CSV for this lab flow.
-      </p>
-      <div className={classes.actions}>
-        <button type="button" className={classes.btn} onClick={downloadSample}>
-          Download sample CSV
-        </button>
-        <label
-          className={`${classes.btn} ${classes.btnPrimary} ${classes.uploadLabel}`}
-        >
-          Upload CSV
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            hidden
-            onChange={e => onFile(e.target.files?.[0])}
-          />
-        </label>
-      </div>
-      {rows.length > 0 && (
-        <table className={classes.table}>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Repo</th>
-              <th>Domain</th>
-              <th>Owner</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(row => (
-              <tr key={`${row.name}-${row.repo}`}>
-                <td>{row.name}</td>
-                <td className={classes.mono}>{row.repo}</td>
-                <td>{row.domain}</td>
-                <td>{row.owner}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className={classes.actions}>
-        <button
-          type="button"
-          className={`${classes.btn} ${classes.btnPrimary}`}
-          disabled={!rows.length}
-          onClick={() =>
-            setMessage(
-              `Recorded ${rows.length} bulk draft(s). Catalog write can be wired next.`,
-            )
-          }
-        >
-          Record bulk drafts
-        </button>
-      </div>
-      {message && (
-        <div
-          className={`${classes.banner} ${
-            message.includes('No data') ? classes.bannerBad : classes.bannerOk
-          }`}
-        >
-          {message}
-        </div>
-      )}
-    </div>
-  );
-};
-
-const SAMPLE_ORG_REPOS = [
-  'nh44-idp',
-  'qprms',
-  'platform-api',
-  'dealer-portal',
-  'telemetry-collector',
-];
-
-const BulkOrgWizard = ({
-  onBack,
-  classes,
-}: {
-  onBack: () => void;
-  classes: StyleClasses;
-}) => {
-  const [selected, setSelected] = useState<string[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const toggle = (repo: string) => {
-    setSelected(prev =>
-      prev.includes(repo) ? prev.filter(item => item !== repo) : [...prev, repo],
-    );
-  };
-
-  return (
-    <div className={classes.wizard}>
-      <button
-        type="button"
-        className={`${classes.btn} ${classes.btnGhost}`}
-        onClick={onBack}
-      >
-        All onboarding paths
-      </button>
-      <p className={classes.hint}>
-        Lab list for <strong>tkm-main-org</strong>. Live org fetch can use the
-        existing GitHub catalog provider next.
-      </p>
-      {SAMPLE_ORG_REPOS.map(repo => (
-        <label
-          key={repo}
-          className={classes.check}
-          style={{ cursor: 'pointer' }}
-        >
-          <input
-            type="checkbox"
-            checked={selected.includes(repo)}
-            onChange={() => toggle(repo)}
-          />
-          <div>
-            <strong>{repo}</strong>
-            <div className={classes.mono}>
-              https://github.com/tkm-main-org/{repo}
-            </div>
-          </div>
-        </label>
-      ))}
-      <div className={classes.actions}>
-        <button
-          type="button"
-          className={`${classes.btn} ${classes.btnPrimary}`}
-          disabled={!selected.length}
-          onClick={() =>
-            setMessage(
-              `Recorded ${selected.length} organization draft(s): ${selected.join(
-                ', ',
-              )}.`,
-            )
-          }
-        >
-          Record selected drafts
-        </button>
-      </div>
-      {message && (
-        <div className={`${classes.banner} ${classes.bannerOk}`}>{message}</div>
-      )}
-    </div>
-  );
-};
-
 /** NH44 onboarding entry — path chooser + single/bulk wizards. */
 export const OnboardingPage = () => {
   const classes = useOnboardingStyles();
+  const discoveryApi = useApi(discoveryApiRef);
+  const fetchApi = useApi(fetchApiRef);
   const [path, setPath] = useState<PathId>('');
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // The backend decides who is an admin, so guest and Entra users stay consistent.
+  useEffect(() => {
+    let cancelled = false;
+    createOnboardingClient(discoveryApi, fetchApi)
+      .isAdmin()
+      .then(admin => {
+        if (!cancelled) {
+          setIsAdmin(admin);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsAdmin(false);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAccessLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [discoveryApi, fetchApi]);
 
   return (
     <Page themeId="tool">
@@ -1232,6 +807,15 @@ export const OnboardingPage = () => {
       />
       <Content>
         <div className={classes.root}>
+          {accessLoading ? <Progress /> : null}
+          {!accessLoading && !isAdmin ? (
+            <p className={classes.hint}>
+              Only NH44 admins can onboard applications. Open Applications to
+              view the services you own.
+            </p>
+          ) : null}
+          {!accessLoading && isAdmin ? (
+            <>
           {!path && (
             <>
               <div className={classes.head}>
@@ -1243,8 +827,9 @@ export const OnboardingPage = () => {
               </div>
               <PathChooser onPick={setPath} classes={classes} />
               <p className={classes.hint}>
-                NH44 records new entries as drafts in this lab. It does not
-                create repositories on GitHub yet.
+                Existing repositories are registered when they already have a
+                catalog-info.yaml; otherwise a pull request adds it. A new
+                service creates the repository in tkm-main-org first.
               </p>
             </>
           )}
@@ -1252,7 +837,7 @@ export const OnboardingPage = () => {
             <ExistingWizard onBack={() => setPath('')} classes={classes} />
           )}
           {path === 'new' && (
-            <NewWizard onBack={() => setPath('')} classes={classes} />
+            <NewServiceWizard onBack={() => setPath('')} classes={classes} />
           )}
           {path === 'bulk-file' && (
             <BulkFileWizard onBack={() => setPath('')} classes={classes} />
@@ -1260,6 +845,8 @@ export const OnboardingPage = () => {
           {path === 'bulk-org' && (
             <BulkOrgWizard onBack={() => setPath('')} classes={classes} />
           )}
+            </>
+          ) : null}
         </div>
       </Content>
     </Page>
